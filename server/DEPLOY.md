@@ -200,6 +200,22 @@ Tage), bekommt dessen Thread statt eines neuen; drei Wuensche je Konto und Tag.
 „Take it back" loescht den Post sofort, gesperrte oder geschlossene Konten
 innerhalb einer Minute; der leere Thread bleibt.
 
+## Support im Postfach
+
+Oben in jedem Postfach (Portal und Workbench) steht „Support" - ein Gespraech
+mit dem Betreiberkonto, ohne Anfrage-Schritt, auch fuer eingeschraenkte Konten.
+Welches Konto, sagt `PORTAL_SUPPORT_HANDLE` (Handle, ohne `@`); ohne Eintrag
+gilt `cornysan`, leer gesetzt gibt es keinen Support-Eintrag. Das Konto muss
+**Moderator** sein (eine seiner Anmeldungen in `PORTAL_ADMIN_DISCORD_IDS`) -
+sonst erscheint kein Support, damit niemand ein freigewordenes Handle
+uebernimmt und als „Support" dasteht. Die Rolle setzt erst die naechste
+Anmeldung des Kontos. Ein Hinweis
+kommt nur ueber den Papierflieger - kein Discord, keine Mail.
+
+Steht die Variable noch nicht in der `docker-compose.yml` des Servers, greift
+der Vorgabewert aus `application.yaml` - anders als bei den Webhooks muss die
+Datei dafuer nicht kopiert werden.
+
 ## Zurueckfallen
 
 Jede Fassung liegt als eigene Marke im Registry. In der `.env`:

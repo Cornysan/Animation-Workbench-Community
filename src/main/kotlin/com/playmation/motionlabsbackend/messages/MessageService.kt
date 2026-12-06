@@ -4,6 +4,7 @@ import com.playmation.motionlabsbackend.account.Account
 import com.playmation.motionlabsbackend.account.AccountRepository
 import com.playmation.motionlabsbackend.account.AccountService
 import com.playmation.motionlabsbackend.account.AccountStatus
+import com.playmation.motionlabsbackend.account.Role
 import com.playmation.motionlabsbackend.account.avatarPath
 import com.playmation.motionlabsbackend.auth.PortalPrincipal
 import com.playmation.motionlabsbackend.common.PortalException
@@ -41,6 +42,8 @@ data class ConversationSummary(
     val lastMessageAt: Instant,
     val unread: Boolean,
     val blockedByMe: Boolean,
+    /** Die andere Seite ist der Support (MessageService.isSupport) - die Seite heftet die Zeile oben an. */
+    val support: Boolean = false,
 )
 
 /**
@@ -66,6 +69,8 @@ data class ConversationDetail(
     /** Aelteste zuerst. */
     val messages: List<MessageView>,
     val hasMore: Boolean,
+    /** Die andere Seite ist der Support - kein Anfrage-Band, die Seite schreibt "Support" in den Kopf. */
+    val support: Boolean = false,
 )
 
 data class SentMessage(val conversationId: UUID, val message: MessageView, val state: String)
@@ -86,6 +91,15 @@ data class SentMessage(val conversationId: UUID, val message: MessageView, val s
  * will. Bis zur Annahme darf die schreibende Seite nur
  * `portal.messages.pending-limit` Nachrichten schicken; eine Antwort ist
  * zugleich die Annahme.
+ *
+ * SUPPORT. Ein Konto (`portal.messages.support-handle`, der Betreiber) steht
+ * in jedem Postfach oben als "Support". Ein Gespraech mit ihm ist NIE eine
+ * Anfrage - in beide Richtungen: wer Hilfe sucht, soll nicht in einem
+ * Anfragen-Reiter warten, und die Antwort des Betreibers soll ankommen. Auch
+ * ein eingeschraenktes Konto darf den Support anschreiben (gerade das, um
+ * einen Fall zu klaeren), und die Tagesgrenze fuer neue Gespraeche zaehlt ihn
+ * nicht. Blockieren wirkt weiter wie sonst. Mitlesen tut auch hier niemand
+ * Drittes - der Support IST die andere Seite des Gespraechs.
  */
 @Service
 class MessageService(
@@ -115,13 +129,17 @@ class MessageService(
         val all = conversations.findAllOf(me)
         val people = accountRepository.findAllById(all.map { it.other(me) }.toSet()).associateBy { it.id }
         val blockedByMe = blocks.blockedAmong(me, all.map { it.other(me) })
+        //  Der Support selbst hat keine Anfragen - auch keine, die vor dem
+        //  Support-Eintrag an dieses Konto gingen.
+        val iAmSupport = supportHandle() != null && isSupport(accountRepository.findById(me).orElse(null))
 
         return all.mapNotNull { c ->
             val other = c.other(me)
             val cleared = c.clearedAt(me)
             if (cleared != null && !c.lastMessageAt.isAfter(cleared)) return@mapNotNull null
 
-            val state = stateOf(c, me)
+            val support = isSupport(people[other])
+            val state = stateOf(c, me, support || iAmSupport)
             if (state == "request-in" && (c.declinedAt != null || other in blockedByMe)) return@mapNotNull null
 
             val last = messages.findFirstByConversationIdOrderByCreatedAtDesc(c.id) ?: return@mapNotNull null
@@ -135,6 +153,7 @@ class MessageService(
                 lastMessageAt = c.lastMessageAt,
                 unread = c.lastSenderId != me && (read == null || read.isBefore(c.lastMessageAt)) && other !in blockedByMe,
                 blockedByMe = other in blockedByMe,
+                support = support,
             )
         }
     }
@@ -191,13 +210,15 @@ class MessageService(
         rateLimiter.require("message", me.id.toString(), properties.messages.perHour, Duration.ofHours(1))
 
         val now = clock.instant()
-        val conversation = existing ?: start(me, other, now)
+        val support = isSupport(me) || isSupport(other)
+        val conversation = existing ?: start(me, other, now, support)
 
         if (!conversation.accepted) {
-            if (conversation.startedBy != me.id || follows.existsByFollowerIdAndFolloweeId(other.id, me.id)) {
+            if (support || conversation.startedBy != me.id || follows.existsByFollowerIdAndFolloweeId(other.id, me.id)) {
                 //  Die angefragte Seite antwortet - das IST die Annahme. Oder
                 //  sie folgt inzwischen der anfragenden: dann gilt, was beim
-                //  Beginnen gegolten haette.
+                //  Beginnen gegolten haette. Mit dem Support gibt es keine
+                //  Anfrage (auch keine, die vor dem Support-Eintrag entstand).
                 conversation.acceptedAt = now
                 conversation.declinedAt = null
             } else if (existing != null &&
@@ -214,22 +235,26 @@ class MessageService(
         conversation.markRead(me.id, now)
         conversations.save(conversation)
 
-        return SentMessage(conversation.id, MessageView(saved.id, saved.body, saved.createdAt, true), stateOf(conversation, me.id))
+        return SentMessage(conversation.id, MessageView(saved.id, saved.body, saved.createdAt, true), stateOf(conversation, me.id, support))
     }
 
     /**
      * Ein neues Gespraech. Das ist die Stelle fuer Massenanschreiben, also
      * die mit den engsten Grenzen: eingeschraenkte Konten fangen keine an,
-     * und je Tag gibt es nur `new-conversations-per-day` davon.
+     * und je Tag gibt es nur `new-conversations-per-day` davon. Beides gilt
+     * nicht fuer den Support: es gibt je Konto nur das eine Gespraech mit
+     * ihm, und gerade ein eingeschraenktes Konto muss ihn erreichen koennen.
      */
-    private fun start(me: Account, other: Account, now: Instant): Conversation {
-        if (me.status == AccountStatus.RESTRICTED)
-            throw PortalException(HttpStatus.FORBIDDEN, "restricted",
-                "Your account is restricted after a removed clip, so it cannot start new conversations.")
-        rateLimiter.require("message-start", me.id.toString(), properties.messages.newConversationsPerDay, Duration.ofDays(1))
+    private fun start(me: Account, other: Account, now: Instant, support: Boolean): Conversation {
+        if (!support) {
+            if (me.status == AccountStatus.RESTRICTED)
+                throw PortalException(HttpStatus.FORBIDDEN, "restricted",
+                    "Your account is restricted after a removed clip, so it cannot start new conversations.")
+            rateLimiter.require("message-start", me.id.toString(), properties.messages.newConversationsPerDay, Duration.ofDays(1))
+        }
 
         val (a, b) = pair(me.id, other.id)
-        val trusted = follows.existsByFollowerIdAndFolloweeId(other.id, me.id)
+        val trusted = support || follows.existsByFollowerIdAndFolloweeId(other.id, me.id)
         return conversations.save(Conversation(
             accountA = a, accountB = b, startedBy = me.id,
             acceptedAt = if (trusted) now else null,
@@ -325,7 +350,7 @@ class MessageService(
             val other = people[c.other(accountId)]
             ExportedConversation(
                 with = other?.handle, withName = other?.displayName ?: "Someone",
-                state = stateOf(c, accountId), startedAt = c.createdAt, clearedByYouAt = c.clearedAt(accountId),
+                state = stateOf(c, accountId, support = false), startedAt = c.createdAt, clearedByYouAt = c.clearedAt(accountId),
                 messages = messages.findByConversationIdOrderByCreatedAtAsc(c.id).map {
                     ExportedMessage(if (it.senderId == accountId) "you" else "them", it.body, it.createdAt)
                 },
@@ -338,6 +363,8 @@ class MessageService(
     private fun detail(me: Account, other: Account?, conversation: Conversation?, before: Instant?, markRead: Boolean): ConversationDetail {
         val otherId = other?.id ?: conversation?.other(me.id)
         val blockedByMe = otherId != null && blocks.blockedByMe(me.id, otherId)
+        val withSupport = isSupport(other)
+        val support = withSupport || isSupport(me)
 
         val page = if (conversation == null) emptyList() else {
             val after = conversation.clearedAt(me.id) ?: Instant.EPOCH
@@ -348,7 +375,7 @@ class MessageService(
 
         if (conversation != null && markRead) conversation.markRead(me.id, clock.instant())
 
-        val state = conversation?.let { stateOf(it, me.id) } ?: "new"
+        val state = conversation?.let { stateOf(it, me.id, support) } ?: "new"
         val pendingLeft = if (state == "request-out")
             maxOf(0, properties.messages.pendingLimit - messages.countByConversationIdAndSenderId(conversation!!.id, me.id).toInt())
         else null
@@ -357,25 +384,58 @@ class MessageService(
             id = conversation?.id,
             with = person(other),
             state = state,
-            cannotSend = cannotSend(me, other, conversation, state, pendingLeft, blockedByMe),
+            cannotSend = cannotSend(me, other, conversation, state, pendingLeft, blockedByMe, support),
             pendingLeft = pendingLeft,
             blockedByMe = blockedByMe,
-            requestNeeded = conversation == null && other != null &&
+            requestNeeded = conversation == null && other != null && !support &&
                 !follows.existsByFollowerIdAndFolloweeId(other.id, me.id),
             messages = page.take(PAGE_SIZE).reversed().map { MessageView(it.id, it.body, it.createdAt, it.senderId == me.id) },
             hasMore = page.size > PAGE_SIZE,
+            support = withSupport,
         )
     }
 
     private fun cannotSend(me: Account, other: Account?, conversation: Conversation?, state: String,
-                           pendingLeft: Int?, blockedByMe: Boolean): String? = when {
+                           pendingLeft: Int?, blockedByMe: Boolean, support: Boolean): String? = when {
         other == null || other.status == AccountStatus.BANNED -> "unavailable"
         other.id == me.id -> "self"
         blockedByMe -> "blocked-by-you"
         blocks.between(me.id, other.id) -> "unavailable"
-        conversation == null && me.status == AccountStatus.RESTRICTED -> "restricted"
+        conversation == null && me.status == AccountStatus.RESTRICTED && !support -> "restricted"
         state == "request-out" && pendingLeft == 0 && !follows.existsByFollowerIdAndFolloweeId(other.id, me.id) -> "waiting"
         else -> null
+    }
+
+    // ── Support ─────────────────────────────────────────────────────────
+
+    /**
+     * Wer hinter "Support" steht - fuer `/api/v1/status`, damit Seite und
+     * Workbench den Eintrag oben im Postfach zeigen koennen, auch bevor es
+     * ein Gespraech gibt. null: kein Support (leer, unbekannt oder gesperrt).
+     */
+    @Transactional(readOnly = true)
+    fun support(): MessagePerson? {
+        val handle = supportHandle() ?: return null
+        val account = accountRepository.findByHandle(handle) ?: return null
+        return if (isSupport(account)) person(account) else null
+    }
+
+    private fun supportHandle(): String? =
+        properties.messages.supportHandle.trim().lowercase().takeIf { it.isNotEmpty() }
+
+    /**
+     * Ist dieses Konto der Support? Ohne Abfrage - das Konto liegt ueberall schon vor.
+     *
+     * Das Handle allein reicht NICHT: Handles sind frei waehlbar und werden
+     * frei, wenn jemand seins aendert oder sein Konto schliesst. Wer sich das
+     * Support-Handle dann nimmt, stuende sonst in jedem Postfach als
+     * "Support". Deshalb muss das Konto auch Moderator sein
+     * (`portal.admin-discord-ids`, beim Anmelden gesetzt).
+     */
+    fun isSupport(account: Account?): Boolean {
+        val handle = supportHandle() ?: return false
+        return account != null && account.handle == handle && account.role == Role.ADMIN &&
+            account.status != AccountStatus.BANNED
     }
 
     private fun refuseIfUnreachable(me: Account, other: Account) {
@@ -387,8 +447,8 @@ class MessageService(
             throw PortalException(HttpStatus.FORBIDDEN, "unavailable", "You cannot send messages to this person.")
     }
 
-    private fun stateOf(conversation: Conversation, me: UUID) = when {
-        conversation.accepted -> "accepted"
+    private fun stateOf(conversation: Conversation, me: UUID, support: Boolean) = when {
+        conversation.accepted || support -> "accepted"
         conversation.startedBy == me -> "request-out"
         else -> "request-in"
     }

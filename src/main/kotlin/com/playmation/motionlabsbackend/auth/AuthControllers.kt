@@ -102,6 +102,11 @@ class MeController(
          * der Clip-Seite.
          */
         val workbench: Boolean = false,
+        /**
+         * Die eigene Adresse. Die Workbench braucht sie, damit der Betreiber
+         * "Support" (MessageService.support) nicht sich selbst angeheftet sieht.
+         */
+        val handle: String? = null,
     )
 
     @GetMapping
@@ -110,7 +115,7 @@ class MeController(
         val account = accounts.get(principal.accountId)
         return MeResponse(account.id, account.displayName, account.role.name, account.status.name,
             notifications.countByAccountIdAndReadAtIsNull(account.id), account.avatarPath(),
-            openInUnity.ready(account.id))
+            openInUnity.ready(account.id), account.handle)
     }
 
     /** Das Postfach - und damit gelesen. Was eine Zeile traegt, steht bei [Notifier.inbox]. */

@@ -11,6 +11,11 @@
  *
  * Text wird nie zu Markup: jede Nachricht geht als Textknoten ins Dokument
  * (AW.el), Links darin bleiben Text.
+ *
+ * SUPPORT. Unter "Chats" steht oben angeheftet "Support" - das Gespraech mit
+ * dem Betreiber (`/api/v1/status` -> `support`), und solange es keins gibt,
+ * eine Zeile, die es beginnt. Der Server macht daraus nie eine Anfrage
+ * (MessageService); der Betreiber selbst sieht die Zeile nicht.
  */
 (async () => {
   const {
@@ -34,6 +39,10 @@
   /** Das offene Gespraech, wie der Server es zuletzt geliefert hat - oder null. */
   let current = null;
   let sending = false;
+  /** Wer hinter "Support" steht - oder null: kein Support, oder ich bin es selbst. */
+  let support = null;
+  const myHandle = document.body.dataset.handle || "";
+  const SUPPORT_INVITE = "Talk to the developer";
 
   // ── Adresse ───────────────────────────────────────────────────────────
 
@@ -116,26 +125,53 @@
   }
 
   function renderList() {
-    const shown = conversations.filter(inBox);
+    const pinned = box === "chats" ? supportRow() : null;
+    const shown = conversations.filter((c) => inBox(c) && !(pinned && c.support));
     if (shown.length === 0) {
-      listBox.replaceChildren(el("p", { class: "conversation-empty muted" }, box === "requests"
+      //  `replaceChildren` filtert nichts - ein `null` stuende als Wort im Dokument.
+      listBox.replaceChildren(...[pinned, el("p", { class: "conversation-empty muted" }, box === "requests"
         ? "No message requests."
-        : "No conversations yet. To write to someone, open their profile and use the paper plane."));
+        : "No conversations yet. To write to someone, open their profile and use the paper plane.")].filter(Boolean));
       return;
     }
-    listBox.replaceChildren(...shown.map(row));
+    listBox.replaceChildren(...[pinned, ...shown.map((c) => row(c))].filter(Boolean));
   }
 
-  function row(c) {
+  /** "Support" oben in den Chats: das bestehende Gespraech, sonst eine Zeile, die es beginnt. */
+  function supportRow() {
+    if (!support) return null;
+    const existing = conversations.find((c) => c.support);
+    if (existing) return row(existing, true);
+
+    const active = !!(current && !current.id && current.support);
     const link = el("a", {
-      class: "conversation-row" + (c.unread ? " unread" : "") + (current && current.id === c.id ? " active" : ""),
+      class: "conversation-row support" + (active ? " active" : ""),
+      href: urlFor({ to: support.handle }),
+      "aria-current": active ? "true" : null,
+    },
+      avatar(support.displayName, support.avatarUrl),
+      el("span", { class: "conversation-text" },
+        el("span", { class: "conversation-top" }, el("strong", {}, "Support")),
+        el("span", { class: "conversation-last" }, SUPPORT_INVITE)));
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openConversation({ to: support.handle }, "push");
+    });
+    return link;
+  }
+
+  function row(c, pinned = false) {
+    const link = el("a", {
+      class: "conversation-row" + (pinned ? " support" : "") + (c.unread ? " unread" : "") +
+        (current && current.id === c.id ? " active" : ""),
       href: urlFor({ c: c.id }),
       "aria-current": current && current.id === c.id ? "true" : null,
     },
       avatar(c.with.displayName, c.with.avatarUrl),
       el("span", { class: "conversation-text" },
         el("span", { class: "conversation-top" },
-          el("strong", {}, c.with.displayName),
+          el("strong", {}, pinned ? "Support" : c.with.displayName),
           el("time", { datetime: c.lastMessageAt, title: new Date(c.lastMessageAt).toLocaleString() },
             formatRelative(c.lastMessageAt))),
         el("span", { class: "conversation-last" },
@@ -214,7 +250,8 @@
     const handle = detail.with.handle;
 
     // ── Kopf: wer, und was man mit dem Gespraech tun kann ──
-    const who = [avatar(name, detail.with.avatarUrl), el("strong", {}, name)];
+    const who = [avatar(name, detail.with.avatarUrl), el("strong", {}, name),
+      detail.support ? el("span", { class: "chip thread-support" }, "Support") : null].filter(Boolean);
     const actions = el("div", { class: "thread-actions" });
 
     if (handle) {
@@ -252,6 +289,9 @@
     } else if (detail.state === "new" && detail.requestNeeded && !detail.cannotSend) {
       banner = el("div", { class: "thread-banner" }, el("p", {},
         "Your first message reaches " + name + " as a request. They decide whether to answer."));
+    } else if (detail.support && detail.messages.length === 0 && !detail.cannotSend) {
+      banner = el("div", { class: "thread-banner" }, el("p", {},
+        "Questions, bugs or ideas? Write here, " + name + " answers personally."));
     }
 
     // ── Die Nachrichten ──
@@ -628,6 +668,15 @@
     else if (to) openConversation({ to }, null);
     else closeThread(null);
   });
+
+  //  Vor der ersten Liste, damit "Support" gleich mit dasteht. Scheitert es,
+  //  fehlt nur die angeheftete Zeile - ein bestehendes Gespraech bleibt in der Liste.
+  try {
+    const status = await api("GET", "/api/v1/status");
+    support = status.support && status.support.handle && status.support.handle !== myHandle ? status.support : null;
+  } catch {
+    support = null;
+  }
 
   await refreshList();
   renderBoxes();

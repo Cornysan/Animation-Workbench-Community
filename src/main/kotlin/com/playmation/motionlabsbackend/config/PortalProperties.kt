@@ -132,6 +132,13 @@ data class PortalProperties(
         val pendingLimit: Int = 3,
         /** Wie viele Nachrichten vor einer gemeldeten mit in die Meldung gehen. */
         val evidenceContext: Int = 10,
+        /**
+         * Das Konto hinter "Support" oben im Postfach - der Betreiber selbst.
+         * Leer, ein Handle, das es nicht (mehr) gibt, oder eins ohne Moderator
+         * dahinter: kein Support-Eintrag.
+         * Gespraeche mit diesem Konto sind nie Anfragen (MessageService.isSupport).
+         */
+        val supportHandle: String = "",
     )
 
     data class Moderation(

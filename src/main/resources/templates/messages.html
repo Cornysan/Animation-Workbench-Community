@@ -10,10 +10,14 @@
   Wer herkommt: ueber den Papierflieger im Kopf, oder vom Profil einer Person
   ("Message" -> `?to=<handle>`), dann steht ihr Gespraech offen - auch wenn es
   noch keins gibt.
+
+  Oben unter "Chats" steht immer "Support" (status.support) - das Gespraech
+  mit dem Betreiber, auch bevor es eins gibt. `data-handle` braucht die Seite,
+  damit der Betreiber sich nicht selbst angeheftet sieht.
 -->
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/shell :: head('Messages')}"></head>
-<body th:attr="data-signed-in=${user != null}">
+<body th:attr="data-signed-in=${user != null},data-handle=${user != null ? user.handle : null}">
 <header th:replace="~{fragments/shell :: header}"></header>
 <main id="main" class="messages-main">
   <div th:replace="~{fragments/shell :: paused}"></div>

@@ -7,6 +7,8 @@ import com.playmation.motionlabsbackend.common.ApiErrorResponse
 import com.playmation.motionlabsbackend.common.PortalException
 import com.playmation.motionlabsbackend.config.PortalProperties
 import com.playmation.motionlabsbackend.format.AwclipSchema
+import com.playmation.motionlabsbackend.messages.MessagePerson
+import com.playmation.motionlabsbackend.messages.MessageService
 import com.playmation.motionlabsbackend.system.SystemSettingsService
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
@@ -38,6 +40,7 @@ class StatusController(
     private val portal: PortalProperties,
     private val build: BuildStamp,
     private val providers: SignInProviders,
+    private val messages: MessageService,
 ) {
 
     data class LicenseInfo(val id: String, val name: String, val summary: String, val url: String)
@@ -92,6 +95,17 @@ class StatusController(
          * mitbringen, bevor der Server ausgerollt ist, ohne ins Leere zu fragen.
          */
         val directMessages: Boolean,
+        /**
+         * Wer hinter "Support" oben im Postfach steht (MessageService.support),
+         * oder null - dann gibt es den Eintrag nicht. Steht hier, damit der
+         * Eintrag auch ohne bestehendes Gespraech erscheint.
+         */
+        val support: MessagePerson?,
+        /**
+         * Ob es `GET /api/v1/me/suggestions` gibt ("People you may know",
+         * profile/SuggestionService.kt). Ohne die Zusage fragt die Workbench nicht.
+         */
+        val suggestions: Boolean,
     )
 
     data class BuildInfo(val number: String, val commit: String, val time: String)
@@ -110,6 +124,8 @@ class StatusController(
         discordShowcase = portal.showcase.discordWebhookUrl.isNotBlank() && settings.uploadsEnabled(),
         clipRequests = portal.requests.discordWebhookUrl.isNotBlank(),
         directMessages = true,
+        support = messages.support(),
+        suggestions = true,
     )
 
     /**

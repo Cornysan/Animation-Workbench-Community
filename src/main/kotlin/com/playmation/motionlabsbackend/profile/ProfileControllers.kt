@@ -77,7 +77,15 @@ class MyProfileController(
     private val deletion: AccountDeletionService,
     private val export: DataExportService,
     private val properties: PortalProperties,
+    private val suggestions: SuggestionService,
 ) {
+
+    /** "People you may know" - wem man folgen koennte, und warum ([SuggestionService]). */
+    @GetMapping("/suggestions")
+    fun suggestions(
+        @RequestParam(defaultValue = "${SuggestionService.DEFAULT_LIMIT}") limit: Int,
+        authentication: Authentication?,
+    ) = suggestions.suggest(authentication.requirePrincipal(), limit)
 
     /**
      * Die eigenen Daten als ZIP (Art. 15 und 20 DSGVO) - was drin ist, steht

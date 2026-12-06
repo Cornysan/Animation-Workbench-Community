@@ -117,6 +117,10 @@ portal:
   download-secret: ${PORTAL_DOWNLOAD_SECRET:}
   pseudonym-secret: ${PORTAL_PSEUDONYM_SECRET:}
   admin-discord-ids: ${PORTAL_ADMIN_DISCORD_IDS:}
+  # "Support" oben im Postfach schreibt an dieses Konto (messages/MessageService.kt).
+  # Leer = kein Support-Eintrag.
+  messages:
+    support-handle: ${PORTAL_SUPPORT_HANDLE:cornysan}
   # Suchmaschinen: robots.txt, das robots-Meta jeder Seite und /sitemap.xml.
   search-indexing: ${PORTAL_SEARCH_INDEXING:false}
   alerts:
@@ -183,7 +187,11 @@ portal:
   download-secret: test-download-secret
   pseudonym-secret: test-pseudonym-secret
   dev-login: true
-  admin-discord-ids: dev:admin
+  # dev:helpdesk ist der Support der Tests (SupportAndSuggestionsFlowTest) - der
+  # Support muss Moderator sein.
+  admin-discord-ids: dev:admin,dev:helpdesk
+  messages:
+    support-handle: helpdesk
   limits:
     # Alle Tests kommen aus derselben MockMvc-"IP". Das Tages-Limit je IP ist
     # gegen Missbrauch gedacht, nicht gegen einen Testlauf - es haelt sonst

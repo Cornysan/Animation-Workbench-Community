@@ -3047,6 +3047,16 @@ main.messages-main .page-head { margin-bottom: 16px; }
 .conversation-last .chip { flex: none; padding: 0 7px; font-size: 11px; color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
 .conversation-row.unread .conversation-top strong { font-weight: 750; }
 .conversation-row.unread .conversation-last { color: var(--text); }
+/* "Support" steht angeheftet oben - eine Linie trennt es von den Gespraechen. */
+.conversation-row.support { margin-bottom: 9px; }
+.conversation-row.support::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -5px;
+  border-bottom: 1px solid var(--line);
+}
 .conversation-row.unread::after {
   content: "";
   position: absolute;
@@ -3073,6 +3083,7 @@ main.messages-main .page-head { margin-bottom: 16px; }
 .thread-who:hover strong { color: var(--accent); }
 .thread-who .avatar { width: 34px; height: 34px; font-size: 14px; }
 .thread-who strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-support { flex: none; padding: 0 8px; font-size: 11.5px; }
 .thread-actions { margin-left: auto; display: flex; gap: 4px; }
 .thread-back { display: none; color: var(--text-dim); padding: 4px; border-radius: var(--radius-sm); }
 .thread-back:hover { color: var(--text); background: var(--surface-2); }
