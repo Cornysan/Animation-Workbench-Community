@@ -2806,11 +2806,6 @@ dialog[open]::backdrop { animation: aw-fade var(--dur) var(--ease-out) backwards
   animation: aw-rise-small var(--dur) var(--ease-out) backwards;
 }
 .tag-chip.nudge { animation: aw-tag-nudge 360ms var(--ease-out); }
-/* Der Chip, der die Bewegung nennt - nach ihm stapelt die Wand (tag-input.js).
-   Die anderen lassen sich mit einem Klick nach vorn stellen. */
-.tag-chip.lead { border-color: var(--accent); }
-.tag-chip.lead .tag-chip-name { color: var(--accent); font-weight: 600; }
-.tag-chip:not(.lead) .tag-chip-name { cursor: pointer; }
 
 .tag-box .tag-chip-remove {
   display: inline-grid;
@@ -2887,10 +2882,6 @@ dialog[open]::backdrop { animation: aw-fade var(--dur) var(--ease-out) backwards
 .tag-hint.warn { color: var(--warn); }
 .tag-room { margin-left: auto; font-variant-numeric: tabular-nums; }
 .tag-room.full { color: var(--accent); }
-
-/* Wohin der Clip auf der Wand kommt - eine Zeile unter dem Feld. */
-.tag-place { margin-top: 6px; color: var(--text-dim); font-size: 12.5px; }
-.tag-place[hidden] { display: none; }
 
 .tag-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .tag-suggest[hidden] { display: none; }
