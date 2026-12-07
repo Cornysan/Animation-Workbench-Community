@@ -53,7 +53,6 @@
   </div>
 
   <h2 id="clips-title">Your clips</h2>
-  <p class="muted small">All of them, withdrawn and hidden ones included.</p>
   <!-- "New pack" (me.js) - hier stehen alle eigenen Clips, also entsteht hier auch der Pack. -->
   <div class="filters" id="clip-actions" hidden></div>
   <table class="list" id="clips"><thead><tr><th>Title</th><th>Status</th><th>Version</th><th>Views</th><th>Downloads</th><th></th></tr></thead><tbody>
@@ -69,8 +68,6 @@
   -->
   <th:block th:if="${signIns != null}">
     <h2 id="sign-ins">Ways to sign in</h2>
-    <p class="muted small">Any of these gets you into this account. Your name and picture come from
-      the one marked <em>Profile</em>.</p>
     <ul class="signin-list">
       <li class="signin-row" th:each="row : ${signIns}" th:attr="data-provider=${row.provider},data-label=${row.label}">
         <th:block th:replace="~{fragments/signin :: icon(${row.provider})}"></th:block>
@@ -97,7 +94,6 @@
   <div id="blocked-list"><span class="sk sk-line short" aria-hidden="true"></span></div>
 
   <h2>Workbench sign-ins</h2>
-  <p class="muted small">Signed in on a computer you no longer use?</p>
   <button id="revoke" class="danger">Sign out all Workbench installations</button>
 
   <!--
@@ -106,7 +102,6 @@
     stehen.
   -->
   <h2 id="your-data">Your data</h2>
-  <p class="muted small">One ZIP file with everything the portal keeps about you.</p>
   <a class="button" id="export" href="/api/v1/me/export" download>Download your data</a>
 
   <h2 id="close-account">Closing your account</h2>

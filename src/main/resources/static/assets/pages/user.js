@@ -198,7 +198,7 @@
           category: form.category.value,
           message: form.message.value,
         });
-        AW.toast("Thank you. A moderator will look at it. Nothing was hidden by your report.", { kind: "ok", duration: 6000 });
+        AW.toast("Reported", { kind: "ok" });
         report.disabled = true;
       } catch (e) {
         toastError(e);
@@ -369,9 +369,7 @@
   async function loadClips() {
     const page = await api("GET", "/api/v1/catalog?owner=" + encodeURIComponent(profile.handle) + "&size=48");
     if (!page.items.length) {
-      return empty(profile.isMe
-        ? "You have not shared a clip yet."
-        : profile.displayName + " has not shared a clip yet.",
+      return empty("No clips.",
         profile.isMe ? el("a", { class: "button", href: "/share" }, "How to share") : null);
     }
 
@@ -419,9 +417,7 @@
     }
 
     if (!list.length) {
-      return empty(profile.isMe
-        ? "A collection is a set of clips you picked - yours and other people's."
-        : profile.displayName + " has no public collections.", make);
+      return empty("No collections.", make);
     }
 
     const observer = previewObserver();
@@ -435,13 +431,9 @@
     const list = await api("GET", "/api/v1/users/" + encodeURIComponent(profile.handle) + "/" + direction);
     if (!list.length) {
       if (direction === "followers") {
-        return empty(profile.isMe
-          ? "Nobody follows you yet. Followers hear about every clip you share."
-          : "Nobody follows " + profile.displayName + " yet.");
+        return empty("No followers.");
       }
-      return empty(profile.isMe
-        ? "You are not following anyone yet."
-        : profile.displayName + " is not following anyone yet.");
+      return empty("Not following anyone.");
     }
 
     return el("div", { class: "awards" }, ...list.map((person) => el("a", {
@@ -461,7 +453,7 @@
 
   async function loadAwards() {
     const shown = profile.achievements;
-    if (!shown.length) return empty("Nothing earned yet.");
+    if (!shown.length) return empty("No awards.");
 
     return el("div", { class: "awards" }, ...shown.map((award) => el("div", {
       class: "award" + (award.earned ? "" : " locked"),

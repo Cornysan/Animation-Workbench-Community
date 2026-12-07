@@ -966,7 +966,7 @@ const AW = (() => {
       const shown = rows.filter((row) => !term || row.title.toLowerCase().includes(term));
 
       if (!rows.length) {
-        list.replaceChildren(el("p", { class: "faint small" }, "No collections yet - make the first one."));
+        list.replaceChildren(el("p", { class: "faint small" }, "No collections."));
         return;
       }
       if (!shown.length) {
@@ -1044,7 +1044,7 @@ const AW = (() => {
         placeholder: "Attack animations", value: existing ? existing.title : "" });
 
       const description = el("textarea", { name: "description", maxlength: "500", rows: "4",
-        placeholder: "What belongs in here?" }, existing ? existing.description : "");
+        }, existing ? existing.description : "");
 
       const counter = el("span", { class: "faint small counter" }, (description.value.length) + "/500");
       description.addEventListener("input", () => { counter.textContent = description.value.length + "/500"; });
@@ -1434,7 +1434,7 @@ const AW = (() => {
         placeholder: "Longbow Locomotion", value: pack ? pack.title : "" });
 
       const description = el("textarea", { name: "description", maxlength: "2000", rows: "3",
-        placeholder: "What is in it, and what is it for?" }, pack ? pack.description : "");
+        }, pack ? pack.description : "");
 
       const counter = el("span", { class: "faint small counter" }, description.value.length + "/2000");
       description.addEventListener("input", () => { counter.textContent = description.value.length + "/2000"; });
@@ -1714,7 +1714,7 @@ const AW = (() => {
 
       scroll.replaceChildren(list.length === 0
         ? el("p", { class: "notifications-empty" },
-            "Nothing yet. When someone follows you, likes, collects or comments on your clips, it shows up here.")
+            "No notifications.")
         : el("div", { class: "notification-list" }, ...list.slice(0, 12).map(notificationRow)));
     } catch (e) {
       scroll.replaceChildren(el("p", { class: "notifications-empty" }, e.message));

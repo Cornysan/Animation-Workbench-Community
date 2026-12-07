@@ -83,7 +83,7 @@
           await ensureCsrf();
           await api("POST", base + "/" + comment.id + "/reports", { category: "INAPPROPRIATE", message: "" });
           report.replaceWith(el("span", { class: "faint small" }, "Reported"));
-          toast("Thank you. A moderator will look at it.", { kind: "ok" });
+          toast("Reported", { kind: "ok" });
         } catch (e) {
           toastError(e);
         }
@@ -111,9 +111,9 @@
     return node;
   }
 
+  //  Leer ist leer: die Ueberschrift "Comments" und das Feld sagen genug.
   function showEmpty() {
-    list.replaceChildren(el("p", { class: "faint comment-empty" },
-      user ? "Nothing yet. Say what you would change." : "Nothing yet."));
+    list.replaceChildren();
   }
 
   //  Mehr als eine Seite: ein Knopf am Ende holt die naechste. Vorher kamen
@@ -149,7 +149,6 @@
     const field = el("textarea", {
       maxlength: String(MAX),
       rows: 3,
-      placeholder: "Say what works, or what you would change.",
       "aria-label": "Write a comment",
     });
     const counter = el("span", { class: "faint small" }, "");

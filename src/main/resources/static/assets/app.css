@@ -1514,7 +1514,6 @@ label.check input { min-height: 0; margin-top: 4px; accent-color: var(--accent);
 .comment-author:hover { color: var(--accent); }
 .comment-more { align-self: flex-start; }
 .comment-text { margin: 4px 0 0; color: var(--text-dim); white-space: pre-wrap; overflow-wrap: anywhere; }
-.comment-empty { margin: 0; }
 
 /* Die eigenen Handlungen erscheinen erst beim Hinsehen - sie sind sonst so
    auffällig wie der Name darüber. */

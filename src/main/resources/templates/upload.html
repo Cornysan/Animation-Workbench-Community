@@ -34,12 +34,11 @@
   </div>
 
   <div th:if="${webUploadEnabled}">
-  <p class="lead">An <code>.fbx</code> or <code>.glb</code> with a humanoid skeleton, from Blender, Maya or a
-    motion capture tool. It plays on the mannequin here, and the Animation Workbench imports it like any other clip.</p>
+  <p class="lead">An <code>.fbx</code> or <code>.glb</code> with a humanoid skeleton.</p>
 
   <div id="drop" class="figure-drop">
     <p><strong>Drop a file here</strong></p>
-    <p class="muted small">The file is read in your browser. Only the motion goes up, when you press Upload.</p>
+    <p class="muted small">Only the motion is uploaded.</p>
     <button type="button" class="button" id="pick">Choose a file</button>
     <input type="file" id="file" accept=".glb,.fbx,model/gltf-binary" hidden>
   </div>
@@ -103,10 +102,8 @@
         away here, as it is in the Workbench.</li>
       <li>One animation per upload. A file with several lets you pick one.</li>
     </ul>
-    <p class="muted">The page names every bone of your skeleton the way Unity does - <code>LeftUpperArm</code>,
-      <code>Spine</code> - and shows you what it came up with under the stage. If an arm or a leg moves wrong,
-      fix the bones there before you upload. The rules for what belongs here are the
-      <a href="/rules">community rules</a>.</p>
+    <p class="muted">If an arm or a leg moves wrong, fix the bone mapping under the stage before you upload.
+      See the <a href="/rules">community rules</a>.</p>
   </div>
   </div>
 </main>

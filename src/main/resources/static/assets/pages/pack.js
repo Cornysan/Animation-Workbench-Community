@@ -77,8 +77,8 @@
       results.replaceChildren();
       empty.replaceChildren(el("div", { class: "empty" },
         el("p", {}, pack.isOwner
-          ? "No clip in this pack is public right now, so nobody else sees it."
-          : "Nothing in here right now."),
+          ? "No public clips. Only you see this pack."
+          : "Empty."),
         el("a", { class: "button", href: "/" }, "Browse animations")));
       return;
     }

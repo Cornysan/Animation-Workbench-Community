@@ -93,7 +93,7 @@
   }).catch(() => { /* Die Leiste ist Zugabe - ohne sie funktioniert der Katalog. */ });
 
   const nothingYet = () => el("div", { class: "empty" },
-    el("p", {}, "Nothing shared yet. Yours could be the first."),
+    el("p", {}, "No clips yet."),
     el("a", { class: "button", href: "/share" }, "How sharing works"));
 
   // ── Regale ───────────────────────────────────────────────────────────
@@ -201,7 +201,7 @@
     const narrowed = filters.length || activeKind;
     empty.replaceChildren(narrowed
       ? el("div", { class: "empty" },
-          el("p", {}, "Nothing here matches that."),
+          el("p", {}, "No matches."),
           el("a", { class: "button", href: "/" }, "Show all clips"))
       : nothingYet());
     return;

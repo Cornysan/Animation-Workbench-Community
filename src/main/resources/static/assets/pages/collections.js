@@ -26,7 +26,7 @@
   if (!signedIn) {
     filters.remove();
     empty.replaceChildren(el("div", { class: "empty" },
-      el("p", {}, "Sign in to see your own collections and those of the people you follow."),
+      el("p", {}, "Sign in to see collections."),
       AW.signInButton("Sign in", true)));
     return;
   }
@@ -69,11 +69,11 @@
       const found = await api("GET", "/api/v1/me/collections/following");
       list = found.collections;
       emptyText = found.following === 0
-        ? "You are not following anyone yet. Follow a creator from their profile to see their collections here."
-        : "The people you follow have no public collections yet.";
+        ? "You are not following anyone."
+        : "No collections.";
     } else {
       list = await api("GET", "/api/v1/collections?owner=" + encodeURIComponent(handle));
-      emptyText = "You have no collections yet. Save a clip with the star to start one.";
+      emptyText = "No collections.";
     }
 
     if (!list.length) {

@@ -71,9 +71,7 @@
     if (!collection.items.length) {
       results.replaceChildren();
       empty.replaceChildren(el("div", { class: "empty" },
-        el("p", {}, collection.isOwner
-          ? "Nothing in here yet. Find a clip you like and press the star on its card."
-          : "Nothing in here yet."),
+        el("p", {}, "Empty."),
         el("a", { class: "button", href: "/" }, "Browse animations")));
       return;
     }

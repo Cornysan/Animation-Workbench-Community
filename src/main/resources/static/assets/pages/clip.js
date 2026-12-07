@@ -312,7 +312,7 @@ const CLIP_SCRIPT = document.currentScript ? document.currentScript.src : locati
           category: form.category.value,
           message: form.message.value,
         });
-        toast("Thank you. The clip is hidden until a moderator has reviewed it.", { kind: "ok", duration: 6000 });
+        toast("Reported. The clip is hidden until reviewed.", { kind: "ok" });
         report.disabled = true;
       } catch (e) {
         toastError(e);

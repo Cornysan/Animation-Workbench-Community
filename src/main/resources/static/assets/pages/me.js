@@ -30,7 +30,7 @@
   document.getElementById("notification-list").replaceChildren(
     notifications.length === 0
       ? el("p", { class: "muted" },
-          "Nothing yet. When someone follows you, likes, collects or comments on your clips, it shows up here.")
+          "No notifications.")
       : el("div", { class: "notification-list notification-page" }, ...notifications.map(AW.notificationRow)));
 
   //  Wen man blockiert hat, mit "Unblock" daneben.
@@ -38,7 +38,7 @@
   const showBlocked = async () => {
     const rows = await api("GET", "/api/v1/me/blocks").catch(() => []);
     if (rows.length === 0) {
-      blockedBox.replaceChildren(el("p", { class: "muted small" }, "Nobody. Block someone from a conversation."));
+      blockedBox.replaceChildren(el("p", { class: "muted small" }, "Nobody."));
       return;
     }
     blockedBox.replaceChildren(el("ul", { class: "blocked-list" }, ...rows.map((row) => {
@@ -92,7 +92,7 @@
 
   const body = document.querySelector("#clips tbody");
   body.replaceChildren(...(clips.length === 0
-    ? [el("tr", {}, el("td", { colspan: 6, class: "muted" }, "You have not shared a clip yet."))]
+    ? [el("tr", {}, el("td", { colspan: 6, class: "muted" }, "No clips."))]
     : clips.map((clip) => el("tr", {},
         //  Privat heisst "nur ich" - hier, wo nur man selbst hinsieht, steht
         //  es dabei, sonst sieht die Liste aus, als waere alles im Katalog.

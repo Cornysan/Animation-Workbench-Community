@@ -131,7 +131,7 @@
       //  `replaceChildren` filtert nichts - ein `null` stuende als Wort im Dokument.
       listBox.replaceChildren(...[pinned, el("p", { class: "conversation-empty muted" }, box === "requests"
         ? "No message requests."
-        : "No conversations yet. To write to someone, open their profile and use the paper plane.")].filter(Boolean));
+        : "No conversations.")].filter(Boolean));
       return;
     }
     listBox.replaceChildren(...[pinned, ...shown.map((c) => row(c))].filter(Boolean));
@@ -218,7 +218,7 @@
   function closeThread(mode) {
     current = null;
     layout.classList.remove("has-thread");
-    thread.replaceChildren(el("p", { class: "thread-empty muted" }, "Pick a conversation, or write to someone from their profile."));
+    thread.replaceChildren(el("p", { class: "thread-empty muted" }, "Pick a conversation."));
     remember(null, mode);
     listSignature = "";
     renderList();
@@ -301,7 +301,7 @@
     scroll.append(messages);
     appendMessages(messages, detail.messages);
     if (detail.messages.length === 0 && detail.state === "new") {
-      messages.append(el("p", { class: "thread-empty muted" }, "No messages yet."));
+      messages.append(el("p", { class: "thread-empty muted" }, "No messages."));
     }
 
     //  `replaceChildren` filtert nichts - ein `null` stuende als Wort im Dokument.
@@ -587,7 +587,7 @@
           encodeURIComponent(message.id) + "/reports",
           { category: category.value, message: text.value, block: block.checked });
         finish();
-        toast("Thank you. A moderator will look at it." + (block.checked ? " " + name + " is blocked." : ""),
+        toast("Reported." + (block.checked ? " " + name + " is blocked." : ""),
           { kind: "ok", duration: 6000 });
         await reloadCurrent();
       } catch (e) {
