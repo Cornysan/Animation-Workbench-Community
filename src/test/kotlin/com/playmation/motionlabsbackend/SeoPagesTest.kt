@@ -105,7 +105,10 @@ class SeoPagesTest {
 
     @Test
     fun `the start page lists clips without javascript and names the site`() {
-        val slug = upload(login("lister" + unique()), "Listed Walk", "walk")
+        //  Ein Wort, das nur dieser Clip traegt: mit `walk` laege er seit
+        //  2026-12-07 im Stapel "Walk" der anderen Tests, und die Startseite
+        //  nennte den Stapel statt des Clips (MotionWallFlowTest).
+        val slug = upload(login("lister" + unique()), "Listed Walk", "stride" + letters() + "x")
         val page = html("/")
 
         assertTrue("""href="/clip/$slug"""" in page, "the first page of the wall is in the HTML")
@@ -131,6 +134,26 @@ class SeoPagesTest {
 
         assertTrue("""content="noindex, follow"""" in html("/?tag=nothing${letters()}"), "an empty tag page stays out")
         assertTrue("""content="noindex, follow"""" in html("/?q=sneak"), "search results stay out, their clips do not")
+    }
+
+    /**
+     * Die Startseite verlinkt seit 2026-12-07 Stapel statt jeden Clip einzeln.
+     * Ein aufgeschlagener Stapel nimmt sich deshalb nicht aus dem Index,
+     * sondern nennt seine Schlagwortseite als die eigentliche Adresse.
+     */
+    @Test
+    fun `an opened stack points to its tag page, a shelf is not indexed`() {
+        val tag = "vault" + letters() + "x"
+        val token = login("vaulter" + unique())
+        upload(token, "Vault One", tag)
+        upload(token, "Vault Two", tag)
+
+        val page = html("/?motion=$tag")
+        assertTrue("""<link rel="canonical" href="https://portal.test/?tag=$tag">""" in page, "the stack names its tag page")
+        assertFalse("noindex" in page)
+        assertTrue("Vault One" in page && "Vault Two" in page, "its versions stand in the HTML")
+
+        assertTrue("""content="noindex, follow"""" in html("/?kind=locomotion"), "a shelf stays out, its clips do not")
     }
 
     @Test

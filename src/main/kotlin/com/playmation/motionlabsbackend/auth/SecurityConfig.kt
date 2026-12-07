@@ -121,6 +121,9 @@ class SecurityConfig {
                 //  Dasselbe fuer Packs und die Katalogwand, die sie faltet.
                 //  `/api/v1/me/packs` faengt mit `me` an und bleibt zu.
                 authorize(HttpMethod.GET, "/api/v1/catalog", permitAll)
+                //  Die Regale der Startseite und die Auskunft, in welchen
+                //  Stapel ein Clip kaeme ([MotionWallController]).
+                authorize(HttpMethod.GET, "/api/v1/catalog/*", permitAll)
                 authorize(HttpMethod.GET, "/api/v1/packs", permitAll)
                 authorize(HttpMethod.GET, "/api/v1/packs/*", permitAll)
 

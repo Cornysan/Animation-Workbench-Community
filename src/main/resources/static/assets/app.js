@@ -325,6 +325,10 @@ const AW = (() => {
     pack: (slug) => "/pack/" + encodeURIComponent(slug),
     collection: (slug) => "/collection/" + encodeURIComponent(slug),
     profile: (handle) => "/u/" + encodeURIComponent(handle),
+    //  Die Fassungen einer Bewegung - eine Ansicht des Katalogs, deshalb
+    //  Abfrage und kein Pfad. Die meistbenutzte zuerst: wer einen Stapel
+    //  aufschlaegt, will wissen, welche die anderen nehmen.
+    motion: (kind, key) => "/?kind=" + encodeURIComponent(kind) + "&motion=" + encodeURIComponent(key) + "&sort=popular",
   };
 
   /** Der Schluessel der Seite aus ihrem Pfad: `/clip/<slug>` -> slug. */
@@ -606,6 +610,8 @@ const AW = (() => {
     award: '<circle cx="12" cy="9" r="4.6"/><path d="m9.2 13.4-1.7 6.6 4.5-2.6 4.5 2.6-1.7-6.6"/>',
     share: '<path d="M12 4v11"/><path d="m8 8 4-4 4 4"/><path d="M5 14v5.5h14V14"/>',
     grid: '<path d="M4 4h6v6H4z"/><path d="M14 4h6v6h-6z"/><path d="M4 14h6v6H4z"/><path d="M14 14h6v6h-6z"/>',
+    //  Drei Lagen uebereinander: dieselbe Bewegung in mehreren Fassungen.
+    layers: '<path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/>',
     //  Ein Stapel: zwei Blaetter hinter einem - das Zeichen der Pack-Karte.
     pack: '<rect x="3" y="9" width="12.5" height="11" rx="1.6"/><path d="M6.5 6h10.7a1.3 1.3 0 0 1 1.3 1.3V16"/><path d="M10 3h10.2a1.3 1.3 0 0 1 1.3 1.3V12.5"/>',
     dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
@@ -1402,9 +1408,62 @@ const AW = (() => {
     return clips.sort((a, b) => a.title.localeCompare(b.title));
   }
 
+  /**
+   * Die Stapel-Karte einer Bewegung (seit 2026-12-07).
+   *
+   * Dieselbe Bewegung von mehreren Leuten, oder in mehreren Fassungen, ist
+   * EINE Karte auf der Wand - sonst wuechse die Wand mit jedem "Stop" um eine
+   * Karte, und die fuenf Fassungen stuenden nach Datum verstreut. Der Deckel
+   * ist die meistbenutzte, der Klick legt alle nebeneinander.
+   *
+   * Sie sieht aus wie ein Pack (derselbe Stapel hinter dem Bild) und sagt
+   * ueber die Zahl, was sie ist: "3 variants" mit Lagen statt "3 clips" mit
+   * Blaettern. Kein Herz und kein Stern, wie beim Pack - beides gehoert der
+   * einzelnen Fassung.
+   */
+  function motionCard(item, observer) {
+    const face = item.cover;
+    const cover = face.hasPreview
+      ? el("canvas", { "data-slug": face.slug, "data-rig": face.rig || "humanoid", width: 560, height: 420 })
+      : el("div", { class: "viewer-empty" }, "No preview");
+    if (face.hasPreview && observer) {
+      cover.classList.add("fade-in");  // wie bei clipCard: kein dunkler Augenblick
+      syncSheen();
+      observer.observe(cover);
+      cover.__observer = observer;
+    }
+
+    const fresh = Date.now() - new Date(item.createdAt).getTime() < WEEK;
+
+    //  Von EINER Person: ihr Name, wie auf jeder Karte. Von mehreren: die Zahl -
+    //  der Name des Deckels allein saehe aus, als gehoere ihr der Stapel.
+    const who = item.creators === 1
+      ? el("a", {
+          class: "card-author",
+          href: profileHref(face),
+          "data-tip": face.authorHandle ? "Profile of " + face.author : "All clips by " + face.author,
+        }, face.author)
+      : el("span", { class: "card-author" }, item.creators + " creators");
+
+    return el("article", { class: "card pack-card motion-card" },
+      el("div", { class: "card-stage" },
+        cover,
+        fresh ? el("span", { class: "card-flag" }, "New") : null,
+        el("span", { class: "card-duration card-count" }, icon("layers"), item.clips + " variants")),
+      el("div", { class: "card-body" },
+        el("a", {
+          class: "card-title",
+          href: paths.motion(item.kind, item.key),
+          title: item.title,
+        }, item.title),
+        el("div", { class: "card-meta" }, who)));
+  }
+
   /** Eine Karte fuer einen Platz der Katalogwand (`/api/v1/catalog`). */
   function entryCard(entry, observer) {
-    return entry.kind === "pack" ? packCard(entry.pack, observer) : clipCard(entry.clip, observer);
+    if (entry.kind === "pack") return packCard(entry.pack, observer);
+    if (entry.kind === "motion") return motionCard(entry.motion, observer);
+    return clipCard(entry.clip, observer);
   }
 
   /**
@@ -1774,7 +1833,7 @@ const AW = (() => {
 
   return {
     api, ApiError, ensureCsrf, me, el, notice, formatDuration, formatDate, formatRelative,
-    copyText, param, signInUrl, signInButton, clipCard, collectionCard, packCard, entryCard, packDialog,
+    copyText, param, signInUrl, signInButton, clipCard, collectionCard, packCard, motionCard, entryCard, packDialog,
     packCandidates,
     previewObserver,
     icon, iconButton, discordButton, setIconState, popover, closePopover, signInHint, signedIn,

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 /**
  * Was der Katalog ueber sich selbst sagen kann: wie viele Clips von wie vielen
@@ -30,6 +31,23 @@ import java.time.Instant
  * ohnehin von den meisten Anfragen fern. Wenn das eines Tages nicht mehr
  * reicht, ist die Stelle hier und nur hier.
  */
+/**
+ * Ein gelisteter Clip, so schmal wie die Wand ihn zum Falten braucht
+ * ([MotionWall]): keine Beschreibung, keine Zaehler ausser den zweien, nach
+ * denen sortiert wird. Die Karte selbst holt sich die Wand erst fuer die
+ * Clips, die sie zeigt.
+ */
+data class ListedClip(
+    val id: UUID,
+    val ownerId: UUID,
+    val tags: List<String>,
+    val takes: Long,
+    val likes: Long,
+    val createdAt: Instant,
+    /** Liegt in einem Pack - die Wand zeigt ihn dann nicht einzeln. */
+    val packed: Boolean,
+)
+
 @Service
 class CatalogOverviewService(
     private val packages: AnimationPackageRepository,
@@ -67,7 +85,7 @@ class CatalogOverviewService(
         fun related(tag: String): Map<String, Int> = pairs[tag].orEmpty()
     }
 
-    private class Snapshot(val overview: Overview, val tags: TagStats)
+    private class Snapshot(val overview: Overview, val tags: TagStats, val clips: List<ListedClip>)
 
     /**
      * Eine Minute. Lang genug, dass ein Besucher, der durch den Katalog
@@ -85,6 +103,13 @@ class CatalogOverviewService(
     /** Dieselbe Zaehlung, dieselbe Minute - nur vollstaendig. */
     @Transactional(readOnly = true)
     fun tagStats(): TagStats = snapshot().tags
+
+    /**
+     * Alle gelisteten Clips, dieselbe Minute. DIESELBE LISTE, solange der
+     * Stand gilt - [MotionWall] erkennt daran, ob es neu falten muss.
+     */
+    @Transactional(readOnly = true)
+    fun listed(): List<ListedClip> = snapshot().clips
 
     private fun snapshot(): Snapshot {
         val now = clock.instant()
@@ -121,7 +146,10 @@ class CatalogOverviewService(
             tags = barTags(counts, listed.size),
         )
 
-        val snapshot = Snapshot(fresh, TagStats(counts, pairs))
+        val clips = listed.map { ListedClip(it.id, it.ownerId, it.tagList(), it.takeCount, it.likeCount,
+            it.createdAt, packed = it.packId != null) }
+
+        val snapshot = Snapshot(fresh, TagStats(counts, pairs), clips)
         cached = snapshot
         cachedAt = now
         return snapshot

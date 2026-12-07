@@ -98,6 +98,12 @@ class PackService(
     private val packs: ClipPackRepository,
     private val packages: AnimationPackageRepository,
     private val catalog: CatalogService,
+    /**
+     * Die gefaltete Wand ([MotionWall]) liest daraus, welche Clips frei liegen.
+     * Wer einen Clip in einen Pack legt oder herausnimmt, entwertet den Stand -
+     * sonst stuende er bis zu einer Minute im Pack UND einzeln daneben.
+     */
+    private val overview: CatalogOverviewService,
     /** Wo ueber einen Pack geredet wird: sein Thread im Discord-Schaufenster. */
     private val discussion: com.playmation.motionlabsbackend.showcase.ShowcaseLinks,
     private val accounts: AccountRepository,
@@ -321,6 +327,7 @@ class PackService(
 
         audit.record(actor.id, "pack.created", "pack", pack.slug,
             "${clips.size} clips: " + clips.joinToString(",") { it.slug }, ip)
+        overview.invalidate()
 
         //  EINE Nachricht fuer den ganzen Pack. Die Clips darin haben beim
         //  Hochladen je eine ausgeloest, es sei denn, die Workbench hat sie als
@@ -369,6 +376,7 @@ class PackService(
 
         if (adding.isNotEmpty()) {
             touch(pack)
+            overview.invalidate()
             audit.record(principal.accountId, "pack.clips-added", "pack", pack.slug,
                 adding.joinToString(",") { it.slug }, ip)
         }
@@ -387,6 +395,7 @@ class PackService(
             pkg.packPosition = null
             packages.save(pkg)
             touch(pack)
+            overview.invalidate()
             audit.record(principal.accountId, "pack.clip-removed", "pack", pack.slug, pkg.slug, ip)
         }
         return detail(pack, principal)
@@ -430,6 +439,7 @@ class PackService(
             packages.save(pkg)
         }
         packs.delete(pack)
+        overview.invalidate()
         audit.record(principal.accountId, "pack.deleted", "pack", slug, pack.title, ip)
     }
 

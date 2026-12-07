@@ -1,6 +1,13 @@
 /**
  * Der Katalog: sortieren, nach Schlagwort eingrenzen, blaettern.
  *
+ * DREI ANSICHTEN, EINE SEITE (seit 2026-12-07):
+ *   - ohne Eingrenzung REGALE, eines je Art von Bewegung, und darin eine Karte
+ *     je Bewegung - mehrere Fassungen liegen als Stapel aufeinander;
+ *   - `?kind=` ein Regal ganz, weiter gefaltet;
+ *   - `?motion=` ein Stapel aufgeschlagen: seine Fassungen einzeln.
+ * Suche, Schlagwort und Person finden Clips wie bisher einzeln.
+ *
  * Jede Eingrenzung steht in der ADRESSE, nicht in einem Zustand im Speicher.
  * Das ist der Grund, warum es hier kaum Code gibt: der Zurueck-Knopf, ein
  * neuer Tab und ein geteilter Link tun damit von selbst das Richtige, und die
@@ -10,6 +17,7 @@
   const { api, el, notice, entryCard, previewObserver } = AW;
 
   const sortBox = document.getElementById("sort");
+  const shelvesBox = document.getElementById("shelves");
   const results = document.getElementById("results");
   const state = document.getElementById("state");
   const empty = document.getElementById("empty");
@@ -21,6 +29,13 @@
   const activeTag = params.get("tag");
   const activeAuthor = params.get("author");
   const query = params.get("q");
+
+  //  Art und Bewegung gelten nur ohne Suche - der Server haelt es genauso
+  //  (CatalogWall.page). Mit Suche bleiben sie in der Adresse ohne Wirkung.
+  const searching = Boolean(query || activeTag || activeAuthor);
+  const activeKind = searching ? null : params.get("kind");
+  const activeMotion = searching ? null : params.get("motion");
+  const shelved = !searching && !activeKind && !activeMotion;
 
   /**
    * Eine Adresse mit geaenderten Teilen. `null` loescht einen Teil.
@@ -59,20 +74,97 @@
     if (!overview.tags.length) return;
     tagBar.hidden = false;
     tagBar.replaceChildren(
+      //  "All" ist die ganze Wand - auch der Weg aus einem Regal oder einem
+      //  aufgeschlagenen Stapel heraus, und dort darum nicht der gewaehlte.
+      //  Die Sortierung eines Stapels hat seine Karte gesetzt, nicht der
+      //  Besucher (paths.motion) - sie geht nicht mit hinaus.
       el("a", {
-        class: "tag" + (activeTag ? "" : " active"),
-        href: linkTo({ tag: null }),
+        class: "tag" + (activeTag || activeKind || activeMotion ? "" : " active"),
+        href: linkTo({ tag: null, kind: null, motion: null, ...(activeMotion ? { sort: null } : {}) }),
       }, "All"),
+      //  Ein Schlagwort ist eine Suche: Regal und Stapel gelten daneben
+      //  nicht und sollen nicht in der Adresse stehen bleiben.
       ...overview.tags.map((entry) => el("a", {
         class: "tag" + (entry.tag === activeTag ? " active" : ""),
-        href: linkTo({ tag: entry.tag }),
+        href: linkTo({ tag: entry.tag, kind: null, motion: null }),
       }, entry.tag)),
     );
   }).catch(() => { /* Die Leiste ist Zugabe - ohne sie funktioniert der Katalog. */ });
 
+  const nothingYet = () => el("div", { class: "empty" },
+    el("p", {}, "Nothing shared yet. Yours could be the first."),
+    el("a", { class: "button", href: "/share" }, "How sharing works"));
+
+  // ── Regale ───────────────────────────────────────────────────────────
+  //  Ohne Eingrenzung: je Art ein Regal, zwei Reihen hoch. Die Ueberschrift
+  //  fuehrt ins ganze Regal; "Show all" steht nur da, wo es mehr gibt, als
+  //  die zwei Reihen zeigen.
+  if (shelved) {
+    results.hidden = true;
+
+    //  Die Form steht, bevor die Daten da sind - es sei denn, der Server
+    //  hat die Regale schon ins HTML geschrieben (PageController).
+    if (!shelvesBox.children.length) {
+      const grid = el("div", { class: "grid" });
+      AW.placeholderCards(grid, 8);
+      shelvesBox.append(el("section", { class: "shelf" },
+        el("div", { class: "shelf-head" }, el("h2", {}, el("span", { class: "ph-line short" }))), grid));
+    }
+
+    let list;
+    try {
+      list = await api("GET", "/api/v1/catalog/shelves" + (sort === "new" ? "" : "?sort=" + sort));
+    } catch (e) {
+      shelvesBox.replaceChildren();
+      notice(empty, e.message, "error");
+      return;
+    }
+
+    if (!list.shelves.length) {
+      shelvesBox.replaceChildren();
+      empty.replaceChildren(nothingYet());
+      return;
+    }
+
+    const observer = previewObserver();
+    const built = list.shelves.map((shelf) => {
+      const href = linkTo({ kind: shelf.kind });
+      const more = el("a", { class: "shelf-more", href, hidden: true }, "Show all " + shelf.total.toLocaleString());
+      const grid = el("div", { class: "grid" }, ...shelf.items.map((entry) => entryCard(entry, observer)));
+      return {
+        shelf, more, grid,
+        section: el("section", { class: "shelf" },
+          el("div", { class: "shelf-head" }, el("h2", {}, el("a", { href }, shelf.title)), more),
+          grid),
+      };
+    });
+    shelvesBox.replaceChildren(...built.map((entry) => entry.section));
+
+    //  ZWEI REIHEN, wie breit das Fenster auch ist. Das Gitter schneidet
+    //  schon selbst ab (app.css, `.shelf .grid`); hier werden die Karten
+    //  dahinter wirklich weggenommen, damit die Tabulatortaste nicht auf
+    //  Karten landet, die niemand sieht.
+    const ROWS = 2;
+    const clamp = () => {
+      for (const { shelf, more, grid } of built) {
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+        const room = columns * ROWS;
+        [...grid.children].forEach((card, index) => { card.hidden = index >= room; });
+        more.hidden = shelf.total <= Math.min(room, grid.children.length);
+      }
+    };
+    clamp();
+    new ResizeObserver(clamp).observe(shelvesBox);
+    return;
+  }
+
   // ── Ergebnisse ───────────────────────────────────────────────────────
+  shelvesBox.hidden = true;
+
   const request = new URLSearchParams();
   for (const key of ["q", "tag", "author", "sort", "page"]) if (params.get(key)) request.set(key, params.get(key));
+  if (activeKind) request.set("kind", activeKind);
+  if (activeMotion) request.set("motion", activeMotion);
   request.set("size", "24");
 
   //  Die Form der Wand steht, bevor die Daten da sind - es sei denn, der
@@ -97,22 +189,30 @@
   if (activeTag) filters.push(["Tag: " + activeTag, linkTo({ tag: null })]);
   if (activeAuthor) filters.push(["By " + activeAuthor, linkTo({ author: null })]);
 
+  //  Ein aufgeschlagener Stapel nennt sein Regal und fuehrt dorthin zurueck.
+  //  Die Bewegung selbst steht schon in der Ueberschrift, das Regal bei
+  //  `?kind=` auch - beides braucht keinen zweiten Ort. Die Namen schreibt
+  //  der Server an `#state` (PageController).
+  const up = activeMotion && activeKind && state.dataset.kind
+    ? el("a", { class: "chip", href: linkTo({ motion: null, sort: null }) }, "All " + state.dataset.kind.toLowerCase())
+    : null;
+
   //  Ohne Zaehlzeile daneben (bis 2026-10-02 „1 pack · 2 clips"): die Wand
   //  zeigt, was da ist.
-  state.replaceChildren(
+  state.replaceChildren(...[
+    up,
     ...filters.map(([label, href]) => el("a", { class: "chip removable", href, title: "Remove this filter" },
       label, el("span", { class: "chip-x" }, "×"))),
-  );
+  ].filter(Boolean));
 
   if (page.items.length === 0) {
     results.replaceChildren();
-    empty.replaceChildren(el("div", { class: "empty" },
-      el("p", {}, filters.length
-        ? "Nothing here matches that."
-        : "Nothing shared yet. Yours could be the first."),
-      filters.length
-        ? el("a", { class: "button", href: "/" }, "Show all clips")
-        : el("a", { class: "button", href: "/share" }, "How sharing works")));
+    const narrowed = filters.length || activeKind || activeMotion;
+    empty.replaceChildren(narrowed
+      ? el("div", { class: "empty" },
+          el("p", {}, "Nothing here matches that."),
+          el("a", { class: "button", href: "/" }, "Show all clips"))
+      : nothingYet());
     return;
   }
 

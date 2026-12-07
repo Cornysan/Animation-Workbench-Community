@@ -39,7 +39,37 @@
 
   <!-- Die Schlagworte, die es hier wirklich gibt - gefuellt aus /api/v1/overview. -->
   <div class="tag-bar" id="tag-bar" hidden></div>
-  <div class="filter-state" id="state"></div>
+  <!-- Die Namen von Regal und Stapel, wenn einer aufgeschlagen ist - browse.js
+       liest sie fuer den Weg zurueck. -->
+  <div class="filter-state" id="state" th:attr="data-kind=${kindTitle},data-motion=${motionTitle}"></div>
+
+  <!--
+    OHNE EINGRENZUNG: REGALE, eines je Art von Bewegung (seit 2026-12-07),
+    und darin eine Karte je Bewegung. Wie die Wand darunter stehen sie schon
+    im HTML; browse.js ersetzt sie durch die lebenden Karten.
+  -->
+  <div id="shelves" class="shelves">
+    <section class="shelf" th:each="s : ${shelves}">
+      <div class="shelf-head">
+        <h2><a th:href="${s.href}" th:text="${s.title}">Kind</a></h2>
+        <a class="shelf-more" th:if="${s.more}" th:href="${s.href}">Show all</a>
+      </div>
+      <div class="grid">
+        <th:block th:each="c : ${s.cards}">
+          <article class="card static-card" th:if="${c != null}">
+            <div class="card-stage">
+              <span class="card-flag" th:if="${c.clips != null}" th:text="|${c.clips} clips|">Pack</span>
+              <span class="card-duration" th:text="${c.duration}">1.00 s</span>
+            </div>
+            <div class="card-body">
+              <a class="card-title" th:href="${c.href}" th:title="${c.title}" th:text="${c.title}">Title</a>
+              <div class="card-meta"><a class="card-author" th:href="${c.authorHref}" th:text="${c.author}">Author</a></div>
+            </div>
+          </article>
+        </th:block>
+      </div>
+    </section>
+  </div>
 
   <!--
     Die erste Seite der Wand steht schon im HTML (PageController.animations):
