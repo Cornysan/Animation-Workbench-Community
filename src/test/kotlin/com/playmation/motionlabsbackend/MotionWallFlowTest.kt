@@ -21,14 +21,16 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.zip.GZIPOutputStream
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Die gefaltete Wand: dieselbe Bewegung in mehreren Fassungen ist EINE Karte,
- * die Startseite ordnet nach Art - und wer nicht danach fragt (die Workbench),
- * bekommt die Wand, wie sie war.
+ * Die Wand in Regalen: die Startseite ordnet nach Art, und in jedem Regal
+ * steht jeder Clip fuer sich, neben den Packs. Wer nicht danach fragt (die
+ * Workbench), bekommt die Wand, wie sie war.
+ *
+ * Am 2026-12-07 lagen Clips derselben Bewegung hier noch einen Tag lang als
+ * Stapel aufeinander - mit ihnen gingen die Tests dazu.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -47,8 +49,8 @@ class MotionWallFlowTest {
 
     /**
      * Ein Bewegungswort, das es nur in diesem Test gibt - alle Testklassen
-     * teilen EINE Datenbank, und ein `wave` faltete sich mit den Clips der
-     * anderen. Mit `x` am Ende, damit [com.playmation.motionlabsbackend.catalog.TagText.key]
+     * teilen EINE Datenbank, und ein `wave` traefe die Clips der anderen.
+     * Mit `x` am Ende, damit [com.playmation.motionlabsbackend.catalog.TagText.key]
      * nichts von der Zufallsfolge abschneidet.
      */
     private fun motionWord() = "lunge" + unique() + "x"
@@ -94,103 +96,81 @@ class MotionWallFlowTest {
     private fun wall(query: String) =
         mvc.get("/api/v1/catalog?$query").andExpect { status { isOk() } }.body()
 
-    private fun hint(tags: String) =
-        mvc.get("/api/v1/catalog/motion?tags=$tags").andExpect { status { isOk() } }.body()
-
-    /** Der Stapel mit diesem Schluessel auf einer Seite der Wand, oder null. */
-    private fun JsonNode.stack(key: String): JsonNode? =
-        this["items"].firstOrNull { it["kind"].asString() == "motion" && it["motion"]["key"].asString() == key }
-            ?.get("motion")
+    private fun shelves() =
+        mvc.get("/api/v1/catalog/shelves").andExpect { status { isOk() } }.body()["shelves"]
 
     private fun JsonNode.clipSlugs(): List<String> =
         this["items"].filter { it["kind"].asString() == "clip" }.map { it["clip"]["slug"].asString() }
 
+    private fun JsonNode.onlyClipsAndPacks() =
+        this["items"].all { it["kind"].asString() in setOf("clip", "pack") }
+
     // ── Tests ───────────────────────────────────────────────────────────
 
-    /**
-     * Der Fall, fuer den es die gefaltete Wand gibt: zwei Leute teilen dieselbe
-     * Bewegung, und auf der Wand steht EINE Karte - aufgeschlagen liegen beide
-     * nebeneinander.
-     */
+    /** Zwei Leute teilen dieselbe Bewegung: im Regal stehen beide, jede als eigene Karte. */
     @Test
-    fun `the same motion from two people is one stack, and opening it shows both`() {
+    fun `the same motion from two people stands on its shelf as two cards`() {
         val word = motionWord()
-        val key = MotionKinds.keyOf(word)
-        val first = login("fencer" + unique())
-        val second = login("duelist" + unique())
+        val one = upload(login("fencer" + unique()), "Lunge, Short", word, "gesture")
+        val two = upload(login("duelist" + unique()), "Lunge, Long", word, "gesture")
 
-        val one = upload(first, "Lunge, Short", word, "gesture")
-        val two = upload(second, "Lunge, Long", word, "gesture")
-        val other = upload(first, "Something Else", "solo" + unique() + "x", "gesture")
+        val opened = wall("kind=gestures&size=50")
+        assertTrue(opened.onlyClipsAndPacks(), "no stacks any more")
+        assertTrue(opened.clipSlugs().containsAll(listOf(one, two)))
 
-        val page = wall("fold=motion&size=50")
-        val stack = assertNotNull(page.stack(key), "the two lunges fold into one stack")
-        assertEquals(2, stack["clips"].asInt())
-        assertEquals(2, stack["creators"].asInt())
-        assertEquals("gestures", stack["kind"].asString())
-        assertEquals(MotionKinds.label(word), stack["title"].asString())
-        assertTrue(stack["cover"]["slug"].asString() in listOf(one, two))
-
-        val singles = page.clipSlugs()
-        assertTrue(other in singles, "a motion with one version is a plain clip card")
-        assertTrue(one !in singles && two !in singles, "the stacked versions do not stand beside their stack")
-
-        //  Aufgeschlagen: die Fassungen einzeln, und nur sie.
-        val opened = wall("kind=gestures&motion=$key")
-        assertEquals(2, opened["total"].asInt())
-        assertEquals(setOf(one, two), opened.clipSlugs().toSet())
-        assertTrue(opened["items"].all { it["kind"].asString() == "clip" })
-
-        //  Wer sucht, findet Clips einzeln - `fold` gilt daneben nicht.
-        val searched = wall("tag=$word&fold=motion")
-        assertEquals(setOf(one, two), searched.clipSlugs().toSet())
-        assertNull(searched.stack(key))
+        val gestures = shelves().first { it["kind"].asString() == "gestures" }
+        assertTrue(gestures.onlyClipsAndPacks())
+        assertTrue(gestures.clipSlugs().containsAll(listOf(one, two)), "the newest stand first on their shelf")
     }
 
     /**
-     * Die Workbench liest `/api/v1/catalog` ohne `fold` und kennt nur `clip`
-     * und `pack`. Ein Stapel darin waere fuer sie ein Platz ohne Inhalt.
+     * Die Workbench liest `/api/v1/catalog` ohne `kind` und kennt nur `clip`
+     * und `pack` - fuer sie ist die Wand dieselbe wie vor den Regalen.
      */
     @Test
-    fun `without asking for it the wall has no stacks`() {
+    fun `without asking for a shelf the wall is as before`() {
         val word = motionWord()
         val maker = login("plain" + unique())
         val one = upload(maker, "Plain One", word, "gesture")
         val two = upload(maker, "Plain Two", word, "gesture")
 
         val page = wall("size=50")
-        assertTrue(page["items"].all { it["kind"].asString() in setOf("clip", "pack") })
-        assertTrue(page["items"].none { it.has("motion") && !it["motion"].isNull })
-        assertTrue(page.clipSlugs().containsAll(listOf(one, two)), "both stand there one by one, as before")
+        assertTrue(page.onlyClipsAndPacks())
+        assertTrue(page.clipSlugs().containsAll(listOf(one, two)), "both stand there one by one")
     }
 
-    /**
-     * Ein Pack bleibt eine Karte, und seine Clips zaehlen als Fassungen mit -
-     * aber einen Stapel gibt es erst, wenn eine Fassung frei liegt. Sonst
-     * zeigte er dieselben Clips wie der Pack daneben.
-     */
+    /** Ein Pack bleibt EINE Karte in seinem Regal; seine Clips stehen nicht noch einmal daneben. */
     @Test
-    fun `clips in a pack count as versions, but a stack needs one that lies free`() {
+    fun `a pack is one card on its shelf`() {
         val word = motionWord()
-        val key = MotionKinds.keyOf(word)
         val maker = login("packer" + unique())
-
         val a = upload(maker, "Packed A", word, "gesture")
         val b = upload(maker, "Packed B", word, "gesture")
         val packSlug = createPack(maker, "Lunge Pack " + unique(), listOf(a, b))
 
-        val before = wall("fold=motion&size=50")
-        assertNull(before.stack(key), "nothing lies free - the pack card is all there is")
-        assertTrue(before["items"].any { it["kind"].asString() == "pack" && it["pack"]["slug"].asString() == packSlug })
-        assertTrue(a !in before.clipSlugs() && b !in before.clipSlugs())
-        assertEquals(2, hint("$word,gesture")["clips"].asInt(), "they are versions all the same")
+        val opened = wall("kind=gestures&size=50")
+        assertTrue(opened["items"].any { it["kind"].asString() == "pack" && it["pack"]["slug"].asString() == packSlug })
+        assertTrue(a !in opened.clipSlugs() && b !in opened.clipSlugs())
+    }
 
-        val free = upload(maker, "Free C", word, "gesture")
-        val after = wall("fold=motion&size=50")
-        val stack = assertNotNull(after.stack(key))
-        assertEquals(3, stack["clips"].asInt())
-        assertEquals(free, stack["cover"]["slug"].asString(), "the cover is a version that lies free")
-        assertEquals(setOf(a, b, free), wall("motion=$key").clipSlugs().toSet())
+    /**
+     * Ein Clip, dessen Schlagworte keine Art nennen ("stop" allein), kaeme
+     * unter "More". Stehen die anderen Clips mit seinem Bewegungswort in
+     * genau EINEM Regal, stellt er sich dazu.
+     */
+    @Test
+    fun `a clip without a kind joins the shelf of its motion`() {
+        val word = motionWord()
+        val maker = login("joiner" + unique())
+        upload(maker, "Kinded", word, "gesture")
+        val bare = upload(maker, "Bare", word)
+
+        assertTrue(bare in wall("kind=gestures&size=50").clipSlugs())
+        assertTrue(bare !in wall("kind=other&size=50").clipSlugs())
+
+        //  Ein Wort, das nirgends eine Art hat, bleibt unter "More".
+        val alone = upload(maker, "Alone", motionWord())
+        assertTrue(alone in wall("kind=other&size=50").clipSlugs())
     }
 
     /** Die Startseite: ein Regal je Art, in fester Reihenfolge, und nur die, in denen etwas liegt. */
@@ -201,7 +181,7 @@ class MotionWallFlowTest {
         val stride = upload(maker, "Odd Stride", word, "walk")
         val swing = upload(maker, "Odd Swing", "swing" + unique() + "x", "sword")
 
-        val shelves = mvc.get("/api/v1/catalog/shelves").andExpect { status { isOk() } }.body()["shelves"]
+        val shelves = shelves()
         val ids = shelves.map { it["kind"].asString() }
         assertEquals(MotionKinds.all.map { it.id }.filter { it in ids }, ids, "in the order of the kinds")
         assertTrue(shelves.all { it["items"].size() > 0 && it["total"].asInt() >= it["items"].size() })
@@ -211,48 +191,16 @@ class MotionWallFlowTest {
         assertTrue(stride in shelf("locomotion").clipSlugs(), "the newest stands first on its shelf")
         assertTrue(swing in shelf("combat").clipSlugs())
 
-        //  Ein Regal ganz: dieselbe gefaltete Wand, nur diese Art.
+        //  Ein Regal ganz: dieselbe Wand, nur diese Art.
         val whole = wall("kind=locomotion&size=50")
         assertTrue(stride in whole.clipSlugs())
         assertTrue(swing !in whole.clipSlugs())
     }
 
-    /** Was das Schlagwortfeld beim Teilen zeigt: wohin der Clip kaeme. */
+    /** Die Seiten dazu: Regale im HTML, ein ganzes Regal mit seinem Namen im Reiter. */
     @Test
-    fun `the tag field learns which stack a clip would join`() {
+    fun `the pages show shelves and name an opened one`() {
         val word = motionWord()
-        val key = MotionKinds.keyOf(word)
-        val maker = login("asker" + unique())
-
-        val fresh = hint("$word,gesture")
-        assertEquals(0, fresh["clips"].asInt(), "nothing there yet - it would start a stack")
-        assertEquals(key, fresh["key"].asString())
-        assertEquals(word, fresh["tag"].asString())
-        assertEquals("gestures", fresh["kind"].asString())
-
-        upload(maker, "Asked One", word, "gesture")
-        upload(maker, "Asked Two", "gesture", word)
-
-        val joined = hint("gesture,$word")
-        assertEquals(2, joined["clips"].asInt(), "`gesture` names a kind, not the motion - the next tag does")
-        assertEquals(word, joined["tag"].asString())
-        assertEquals("Gestures and emotes", joined["kindTitle"].asString())
-
-        //  Wer keine Art nennt, schliesst sich dem Stapel an, den es gibt.
-        val bare = hint(word)
-        assertEquals("gestures", bare["kind"].asString())
-        assertEquals(2, bare["clips"].asInt())
-
-        val none = hint("gesture,loop")
-        assertTrue(none.path("key").let { it.isNull || it.isMissingNode }, "no tag names a motion")
-        assertEquals("gestures", none["kind"].asString())
-    }
-
-    /** Die Seiten dazu: Regale im HTML, und ein aufgeschlagener Stapel traegt seinen Namen. */
-    @Test
-    fun `the pages show shelves and name an opened stack`() {
-        val word = motionWord()
-        val key = MotionKinds.keyOf(word)
         val maker = login("pager" + unique())
         upload(maker, "Paged One", word, "wave")
         upload(maker, "Paged Two", word, "wave")
@@ -260,20 +208,18 @@ class MotionWallFlowTest {
         val home = mvc.get("/").andExpect { status { isOk() } }.andReturn().response.contentAsString
         assertTrue(home.contains("class=\"shelf\""), "the home page stands there as shelves")
         assertTrue(home.contains("Gestures and emotes"))
-        assertTrue(home.contains("kind=gestures&amp;motion=$key") || home.contains("kind=gestures&motion=$key"),
-            "the stack links to its versions")
+        assertTrue(home.contains("Paged One") && home.contains("Paged Two"), "each clip is its own card")
 
-        val opened = mvc.get("/?kind=gestures&motion=$key").andExpect { status { isOk() } }
-            .andReturn().response.contentAsString
-        assertTrue(opened.contains(MotionKinds.label(word) + " animations"))
-        assertTrue(opened.contains("data-kind=\"Gestures and emotes\""))
+        val opened = mvc.get("/?kind=gestures").andExpect { status { isOk() } }.andReturn().response.contentAsString
+        assertTrue(opened.contains("<title>Gestures and emotes"), "the tab names the shelf")
         assertTrue(opened.contains("Paged One") && opened.contains("Paged Two"))
         assertTrue(!opened.contains("class=\"shelf\""))
 
-        //  Ein ganzes Regal: seine Wand, und sein Name im Reiter.
-        val shelf = mvc.get("/?kind=gestures").andExpect { status { isOk() } }.andReturn().response.contentAsString
-        assertTrue(shelf.contains("<title>Gestures and emotes"), "the tab names the shelf")
-        assertTrue(!shelf.contains("class=\"shelf\""))
+        //  Ein Link auf einen Stapel aus dem einen Tag, an dem es sie gab:
+        //  er zeigt sein Regal.
+        val old = mvc.get("/?kind=gestures&motion=" + MotionKinds.keyOf(word)).andExpect { status { isOk() } }
+            .andReturn().response.contentAsString
+        assertTrue(old.contains("<title>Gestures and emotes"))
     }
 
     // ── Die Regeln selbst ───────────────────────────────────────────────
@@ -292,6 +238,7 @@ class MotionWallFlowTest {
         assertEquals("other", MotionKinds.kindOf(emptyList()))
     }
 
+    /** Das Bewegungswort entscheidet nur noch, in welches Regal ein Clip ohne Artwort kommt. */
     @Test
     fun `the motion is the first tag that is neither a kind nor a form`() {
         assertEquals("stop", MotionKinds.motionTag(listOf("stop", "gesture")))
@@ -302,7 +249,6 @@ class MotionWallFlowTest {
 
         assertEquals(MotionKinds.keyOf("cheer"), MotionKinds.keyOf("celebrate"), "one word in the vocabulary")
         assertEquals(MotionKinds.keyOf("wave"), MotionKinds.keyOf("waving"), "one stem")
-        assertEquals("Come Here", MotionKinds.label("come-here"))
     }
 
     /** Waechst das Vokabular, soll das neue Wort nicht still im Regal "More" landen. */

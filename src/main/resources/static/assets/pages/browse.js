@@ -1,12 +1,16 @@
 /**
  * Der Katalog: sortieren, nach Schlagwort eingrenzen, blaettern.
  *
- * DREI ANSICHTEN, EINE SEITE (seit 2026-12-07):
- *   - ohne Eingrenzung REGALE, eines je Art von Bewegung, und darin eine Karte
- *     je Bewegung - mehrere Fassungen liegen als Stapel aufeinander;
- *   - `?kind=` ein Regal ganz, weiter gefaltet;
- *   - `?motion=` ein Stapel aufgeschlagen: seine Fassungen einzeln.
- * Suche, Schlagwort und Person finden Clips wie bisher einzeln.
+ * ZWEI ANSICHTEN, EINE SEITE (seit 2026-12-07):
+ *   - ohne Eingrenzung REGALE, eines je Art von Bewegung, darin jeder Clip
+ *     und jeder Pack;
+ *   - `?kind=` ein Regal ganz.
+ * Suche, Schlagwort und Person finden Clips wie bisher.
+ *
+ * Am selben Tag gab es noch eine dritte: Clips derselben Bewegung lagen als
+ * Stapel aufeinander ("3 variants"), `?motion=` schlug ihn auf. Wieder raus,
+ * eine Verschachtelung zu viel neben den Packs - ein alter Link mit
+ * `?motion=` zeigt sein Regal.
  *
  * Jede Eingrenzung steht in der ADRESSE, nicht in einem Zustand im Speicher.
  * Das ist der Grund, warum es hier kaum Code gibt: der Zurueck-Knopf, ein
@@ -30,12 +34,11 @@
   const activeAuthor = params.get("author");
   const query = params.get("q");
 
-  //  Art und Bewegung gelten nur ohne Suche - der Server haelt es genauso
-  //  (CatalogWall.page). Mit Suche bleiben sie in der Adresse ohne Wirkung.
+  //  Die Art gilt nur ohne Suche - der Server haelt es genauso
+  //  (CatalogWall.page). Mit Suche bleibt sie in der Adresse ohne Wirkung.
   const searching = Boolean(query || activeTag || activeAuthor);
   const activeKind = searching ? null : params.get("kind");
-  const activeMotion = searching ? null : params.get("motion");
-  const shelved = !searching && !activeKind && !activeMotion;
+  const shelved = !searching && !activeKind;
 
   /**
    * Eine Adresse mit geaenderten Teilen. `null` loescht einen Teil.
@@ -74,16 +77,14 @@
     if (!overview.tags.length) return;
     tagBar.hidden = false;
     tagBar.replaceChildren(
-      //  "All" ist die ganze Wand - auch der Weg aus einem Regal oder einem
-      //  aufgeschlagenen Stapel heraus, und dort darum nicht der gewaehlte.
-      //  Die Sortierung eines Stapels hat seine Karte gesetzt, nicht der
-      //  Besucher (paths.motion) - sie geht nicht mit hinaus.
+      //  "All" ist die ganze Wand - auch der Weg aus einem Regal heraus, und
+      //  dort darum nicht der gewaehlte.
       el("a", {
-        class: "tag" + (activeTag || activeKind || activeMotion ? "" : " active"),
-        href: linkTo({ tag: null, kind: null, motion: null, ...(activeMotion ? { sort: null } : {}) }),
+        class: "tag" + (activeTag || activeKind ? "" : " active"),
+        href: linkTo({ tag: null, kind: null, motion: null }),
       }, "All"),
-      //  Ein Schlagwort ist eine Suche: Regal und Stapel gelten daneben
-      //  nicht und sollen nicht in der Adresse stehen bleiben.
+      //  Ein Schlagwort ist eine Suche: das Regal gilt daneben nicht und
+      //  soll nicht in der Adresse stehen bleiben.
       ...overview.tags.map((entry) => el("a", {
         class: "tag" + (entry.tag === activeTag ? " active" : ""),
         href: linkTo({ tag: entry.tag, kind: null, motion: null }),
@@ -164,7 +165,6 @@
   const request = new URLSearchParams();
   for (const key of ["q", "tag", "author", "sort", "page"]) if (params.get(key)) request.set(key, params.get(key));
   if (activeKind) request.set("kind", activeKind);
-  if (activeMotion) request.set("motion", activeMotion);
   request.set("size", "24");
 
   //  Die Form der Wand steht, bevor die Daten da sind - es sei denn, der
@@ -189,25 +189,16 @@
   if (activeTag) filters.push(["Tag: " + activeTag, linkTo({ tag: null })]);
   if (activeAuthor) filters.push(["By " + activeAuthor, linkTo({ author: null })]);
 
-  //  Ein aufgeschlagener Stapel nennt sein Regal und fuehrt dorthin zurueck.
-  //  Die Bewegung selbst steht schon in der Ueberschrift, das Regal bei
-  //  `?kind=` auch - beides braucht keinen zweiten Ort. Die Namen schreibt
-  //  der Server an `#state` (PageController).
-  const up = activeMotion && activeKind && state.dataset.kind
-    ? el("a", { class: "chip", href: linkTo({ motion: null, sort: null }) }, "All " + state.dataset.kind.toLowerCase())
-    : null;
-
   //  Ohne Zaehlzeile daneben (bis 2026-10-02 „1 pack · 2 clips"): die Wand
-  //  zeigt, was da ist.
-  state.replaceChildren(...[
-    up,
+  //  zeigt, was da ist. Das Regal bei `?kind=` nennt die Ueberschrift.
+  state.replaceChildren(
     ...filters.map(([label, href]) => el("a", { class: "chip removable", href, title: "Remove this filter" },
       label, el("span", { class: "chip-x" }, "×"))),
-  ].filter(Boolean));
+  );
 
   if (page.items.length === 0) {
     results.replaceChildren();
-    const narrowed = filters.length || activeKind || activeMotion;
+    const narrowed = filters.length || activeKind;
     empty.replaceChildren(narrowed
       ? el("div", { class: "empty" },
           el("p", {}, "Nothing here matches that."),

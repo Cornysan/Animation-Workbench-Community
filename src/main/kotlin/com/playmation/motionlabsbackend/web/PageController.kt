@@ -64,7 +64,7 @@ class PageController(
     private val providers: SignInProviders,
     /** Die Karten der Startseite stehen im HTML - siehe [animations]. */
     private val wall: CatalogWall,
-    /** Die Regale der Startseite und die Namen von Art und Bewegung. */
+    /** Die Regale der Startseite. */
     private val motions: MotionWall,
     private val overview: CatalogOverviewService,
     /** Die Bilder fuer Link-Vorschauen - gerendert im Browser, siehe PreviewCards. */
@@ -152,9 +152,8 @@ class PageController(
         @RequestParam(required = false) author: String?,
         @RequestParam(required = false) sort: String?,
         @RequestParam(required = false) page: Int?,
-        /** Eine Art ([MotionKinds]) oder eine Bewegung darin - die gefaltete Wand. */
+        /** Eine Art ([MotionKinds]) - ihr Regal, aufgeschlagen. */
         @RequestParam(required = false) kind: String?,
-        @RequestParam(required = false) motion: String?,
         model: Model,
     ): String {
         //  DIE KARTEN STEHEN IM HTML. Bis hierher kam "/" mit einem leeren
@@ -166,20 +165,19 @@ class PageController(
         val searching = !q.isNullOrBlank() || !author.isNullOrBlank()
         val tagName = tag?.trim()?.takeIf { it.isNotEmpty() }
 
-        //  Art und Bewegung gelten nur ohne Suche - dieselbe Regel wie in
+        //  Die Art gilt nur ohne Suche - dieselbe Regel wie in
         //  [CatalogWall.page], sonst stuende ueber einer Suche der Name eines
         //  Regals, das sie gar nicht eingrenzt.
         val plain = !searching && tagName == null
-        val motionOf = if (plain) motions.find(kind, motion) else null
-        val kindOf = if (plain) MotionKinds.kind(motionOf?.kind ?: kind) else null
-        val browsing = plain && !kind.isNullOrBlank() || plain && !motion.isNullOrBlank()
+        val kindOf = if (plain) MotionKinds.kind(kind) else null
+        val browsing = plain && !kind.isNullOrBlank()
 
         //  OHNE EINGRENZUNG STEHEN REGALE DA, eines je Art (seit 2026-12-07) -
         //  die Wand nach Datum mischte jede Bewegung mit jeder. Dieselben
         //  Karten wie in browse.js, damit beim Laden nichts springt.
         val shelved = plain && !browsing
         val found = if (shelved) null
-            else runCatching { wall.page(q, tagName, sort, page ?: 0, 24, null, author, kind = kind, motion = motion) }.getOrNull()
+            else runCatching { wall.page(q, tagName, sort, page ?: 0, 24, null, author, kind = kind) }.getOrNull()
         model.addAttribute("wallItems", found?.items.orEmpty().map { card(it) })
         val order = sort?.takeIf { it == "popular" || it == "liked" }
         model.addAttribute("shelves",
@@ -188,44 +186,25 @@ class PageController(
                 ShelfCards(shelf.title, "/?kind=" + shelf.kind + (order?.let { "&sort=$it" } ?: ""),
                     shelf.total > shelf.items.size, shelf.items.mapNotNull { card(it) })
             })
-        model.addAttribute("kindTitle", kindOf?.title)
-        model.addAttribute("motionTitle", motionOf?.title?.takeIf { it.isNotEmpty() })
 
         val indexing = portal.searchIndexing
         when {
             //  Eine Suche ist keine Seite fuer den Index - ihre Clips schon.
             searching -> model.addAttribute("meta", shell.defaultMeta().copy(noindex = true, follow = indexing))
 
-            //  Ein Regal oder ein Stapel, aufgeschlagen.
+            //  Ein Regal, aufgeschlagen. Es bleibt vorerst wie eine Suche:
+            //  nicht im Index, aber verfolgt.
+            //
+            //  HIER STAND DER AUFGESCHLAGENE STAPEL (`?motion=`), mit seiner
+            //  Schlagwortseite als kanonischer Adresse. Mit den Stapeln raus;
+            //  ein alter Link darauf zeigt sein Regal.
             browsing -> {
-                model.addAttribute("catalogHeading",
-                    motionOf?.title?.takeIf { it.isNotEmpty() }?.let { "$it animations" } ?: kindOf?.title)
+                model.addAttribute("catalogHeading", kindOf?.title)
 
-                //  EIN STAPEL IST SEINE SCHLAGWORTSEITE NOCH EINMAL, fast: beide
-                //  listen die Clips mit diesem Wort. Er zeigt deshalb auf sie
-                //  als kanonische Adresse, statt sich aus dem Index zu nehmen -
-                //  die Startseite verlinkt jetzt Stapel, und ueber sie sollen
-                //  die Clips so gut zu finden sein wie vorher direkt.
-                //  Ein Regal bleibt vorerst wie eine Suche: nicht im Index,
-                //  aber verfolgt.
-                val spelled = motionOf?.tag
-                if (spelled != null) {
-                    val url = "$base/?tag=" + java.net.URLEncoder.encode(spelled, Charsets.UTF_8)
-                    model.addAttribute("pageTitle", Seo.tagTitle(spelled))
-                    model.addAttribute("canonicalUrl", url)
-                    model.addAttribute("meta", ShellModel.PageMeta(
-                        title = "Free " + Seo.tagLabel(spelled).lowercase() + " animations",
-                        description = "Free " + Seo.tagLabel(spelled).lowercase() + " animations for Unity and any " +
-                            "humanoid rig. Preview in the browser, download FBX or GLB.",
-                        url = url,
-                        noindex = !indexing,
-                    ))
-                } else {
-                    //  Der Reiter nennt das Regal - drei offene Regale hiessen
-                    //  sonst alle wie die Startseite.
-                    kindOf?.let { model.addAttribute("pageTitle", "${it.title} – Free Humanoid Animations | ${Seo.SITE}") }
-                    model.addAttribute("meta", shell.defaultMeta().copy(noindex = true, follow = indexing))
-                }
+                //  Der Reiter nennt das Regal - drei offene Regale hiessen
+                //  sonst alle wie die Startseite.
+                kindOf?.let { model.addAttribute("pageTitle", "${it.title} – Free Humanoid Animations | ${Seo.SITE}") }
+                model.addAttribute("meta", shell.defaultMeta().copy(noindex = true, follow = indexing))
             }
 
             //  EIN SCHLAGWORT IST EINE SEITE ("Free walk animations"). Genau
@@ -288,14 +267,6 @@ class PageController(
         entry.pack?.let { pack ->
             return WallCard(PortalPaths.pack(pack.slug), pack.title, pack.author,
                 profileHref(pack.authorHandle, pack.author), Seo.duration(pack.durationSeconds), pack.clips)
-        }
-        //  Ein Stapel fuehrt zu seinen Fassungen, die meistbenutzte zuerst -
-        //  dieselbe Adresse wie `motionCard` in app.js.
-        entry.motion?.let { stack ->
-            return WallCard("/?kind=" + stack.kind + "&motion=" + java.net.URLEncoder.encode(stack.key, Charsets.UTF_8) +
-                "&sort=popular", stack.title, stack.cover.author,
-                profileHref(stack.cover.authorHandle, stack.cover.author),
-                Seo.duration(stack.cover.durationSeconds), stack.clips)
         }
         return null
     }

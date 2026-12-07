@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -62,7 +61,7 @@ object MotionKinds {
      * Woerter, die eine ART oder eine FORM nennen, keine Bewegung: zwei Clips,
      * die beide mit `gesture` anfangen, sind deshalb nicht dieselbe Geste, und
      * `loop` sagt, wie etwas laeuft, nicht was. Sie zaehlen fuers Regal
-     * ([kindOf]), aber nie als Name des Stapels ([motionTag]).
+     * ([kindOf]), aber nie als Bewegungswort ([motionTag]).
      */
     private val GENERIC: Set<String> = setOf(
         "locomotion", "combat", "fight", "battle", "gesture", "emote", "interaction", "interact",
@@ -70,8 +69,6 @@ object MotionKinds {
     ).map { TagText.key(it) }.toSet()
 
     fun kind(id: String?): Kind? = id?.trim()?.lowercase(Locale.ROOT)?.let(byId::get)
-
-    fun title(id: String): String = byId[id]?.title ?: byId.getValue(OTHER).title
 
     /**
      * Das Regal eines Clips: das erste seiner Schlagworte, das eine Art nennt.
@@ -90,83 +87,37 @@ object MotionKinds {
     fun motionTag(tags: List<String>): String? = tags.firstOrNull { TagText.key(it) !in GENERIC }
 
     /**
-     * Unter welchem Schluessel gefaltet wird. Ueber das Grundwort, wo es eines
-     * gibt (`celebrate` und `cheer` sind ein Stapel), sonst ueber die
-     * Wortwurzel (`waving` und `wave`).
+     * Wann zwei Bewegungswoerter dasselbe meinen. Ueber das Grundwort, wo es
+     * eines gibt (`celebrate` und `cheer`), sonst ueber die Wortwurzel
+     * (`waving` und `wave`) - fuer das Regal eines Clips ohne Artwort.
      */
     fun keyOf(tag: String): String = TagVocabulary.resolve(tag) ?: TagText.key(tag)
-
-    /** `come-here` -> `Come Here` - dieselbe Regel wie `Seo.tagLabel`. */
-    fun label(tag: String): String =
-        tag.split('-', '_', ' ').filter { it.isNotBlank() }
-            .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase(Locale.ROOT) } }
 }
-
-/** Ein Stapel auf der Wand: dieselbe Bewegung in mehreren Fassungen. */
-data class MotionSummary(
-    val kind: String,
-    val key: String,
-    /** Wie die meisten ihrer Clips sie nennen. */
-    val title: String,
-    /** Alle Fassungen - auch die, die in einem Pack liegen. */
-    val clips: Int,
-    val creators: Int,
-    /** Die meistbenutzte Fassung laeuft als Deckel. */
-    val cover: PackageSummary,
-    /** Die juengste Fassung - danach sortiert "Newest", und daran haengt "New". */
-    val createdAt: Instant,
-)
 
 /** Ein Regal der Startseite: eine Art, ihre ersten Karten, und wie viele es gibt. */
 data class Shelf(val kind: String, val title: String, val total: Int, val items: List<CatalogEntry>)
 
 data class ShelfList(val shelves: List<Shelf>)
 
-/** Wohin ein Clip mit diesen Schlagworten kaeme - fuer das Schlagwortfeld beim Teilen. */
-data class MotionHint(
-    val kind: String,
-    val kindTitle: String,
-    /** null, wenn kein Schlagwort eine Bewegung nennt - der Clip stuende allein. */
-    val key: String?,
-    /** Das Schlagwort, das sie nennt - das Feld hebt seinen Chip hervor. */
-    val tag: String?,
-    val title: String?,
-    /** Wie viele Clips dort schon liegen. 0 = er eroeffnet einen neuen Stapel. */
-    val clips: Int,
-)
-
 /**
- * Die gefaltete Wand (2026-12-07): EINE KARTE JE BEWEGUNG statt einer je Clip.
+ * Die Wand in Regalen (2026-12-07): ohne Suche steht je Art ein Regal da,
+ * und darin jeder Clip fuer sich - neben den Packs, die eine Karte bleiben.
  *
- * WARUM. Mit jedem Upload wuchs die Wand um eine Karte, gleich ob er etwas
- * Neues brachte oder die zwanzigste Fassung von "Stop". Die Fassungen standen
- * nach Datum verstreut, und wer eine Bewegung suchte, fand sie fuenfmal an
- * fuenf Stellen. Gefaltet liegen sie aufeinander - die Wand waechst mit der
- * Zahl der BEWEGUNGEN, und ein Klick auf den Stapel legt die Fassungen
- * nebeneinander.
+ * KEINE STAPEL MEHR. Am selben Tag lagen Clips mit demselben
+ * Bewegungs-Schlagwort noch als EINE Karte aufeinander ("3 variants"), ein
+ * Klick legte die Fassungen nebeneinander. Pablo war das eine Verschachtelung
+ * zu viel - Packs reichen ihm. Was davon bleibt, ist die Regel, in
+ * welches Regal ein Clip ohne eigenes Artwort kommt (siehe [index]).
  *
- * WONACH GEFALTET WIRD: nach dem Schlagwort, das die Bewegung nennt
- * ([MotionKinds.motionTag]), innerhalb ihrer Art. Die Art gehoert zum
- * Schluessel, weil `stop` als Geste und `stop` aus dem Lauf zwei Bewegungen
- * sind. Ein Clip ohne erkennbare Art schliesst sich dem Stapel an, der seinen
- * Schluessel schon traegt - wer nur `stop` schreibt, meint fast immer den, den
- * es gibt.
+ * NUR, WER DANACH FRAGT. `/api/v1/catalog` ordnet erst mit `kind` nach
+ * Regalen. Die Workbench bis 2.6.x liest dieselbe Adresse ohne `kind` und
+ * bekommt die Wand wie immer.
  *
- * PACKS BLEIBEN, WAS SIE SIND: eine Karte, und ihre Clips stehen nicht einzeln
- * daneben ([CatalogWall]). Sie ZAEHLEN aber als Fassungen mit und stehen auf
- * der Seite der Bewegung - "alle Fassungen von Idle" ohne die aus den Packs
- * waere gelogen. Einen Stapel auf der Wand gibt es erst, wenn mindestens eine
- * Fassung frei liegt; sonst zeigte er, was der Pack daneben schon zeigt.
- *
- * NUR, WER DANACH FRAGT. `/api/v1/catalog` faltet erst mit `fold=motion`, `kind`
- * oder `motion`. Die Workbench liest dieselbe Adresse und kennt nur `clip` und
- * `pack` - ein dritter Platz-Typ ohne Ansage waere fuer sie eine Luecke.
- *
- * Gefaltet wird im Speicher, aus derselben Liste und derselben Minute wie die
- * Schlagwortzaehlung ([CatalogOverviewService.listed]) - eine Abfrage je
+ * Geordnet wird im Speicher, aus derselben Liste und derselben Minute wie
+ * die Schlagwortzaehlung ([CatalogOverviewService.listed]) - eine Abfrage je
  * Minute, nicht je Besucher. Die KARTEN kommen frisch aus der Datenbank, und
  * nur fuer die Plaetze der Seite: ein eben versteckter Clip steht deshalb nie
- * als Karte da, auch wenn sein Stapel ihn bis zu einer Minute lang mitzaehlt.
+ * als Karte da, auch wenn sein Regal ihn bis zu einer Minute lang mitzaehlt.
  */
 @Service
 class MotionWall(
@@ -180,69 +131,41 @@ class MotionWall(
         const val SHELF_SIZE = 12
     }
 
-    /**
-     * Eine Bewegung mit allen ihren Fassungen.
-     *
-     * @param tag wie die meisten ihrer Clips sie schreiben - null beim Clip
-     *   ohne Bewegungswort, der sein eigener Stapel ist.
-     */
-    class Motion(val kind: String, val key: String, val tag: String?, val members: List<ListedClip>) {
-        val title: String = tag?.let(MotionKinds::label).orEmpty()
+    /** Ein frei liegender Clip und das Regal, in dem er steht. */
+    private class Placed(val clip: ListedClip, val kind: String)
 
-        /** Was frei auf der Wand liegt - nur daraus entstehen Deckel und Platz. */
-        val unpacked: List<ListedClip> = members.filter { !it.packed }
-        val face: ListedClip? = unpacked.maxWithOrNull(BEST)
-        val newest: Instant? = unpacked.maxOfOrNull { it.createdAt }
-        val creators: Int = members.map { it.ownerId }.toSet().size
-
-        private companion object {
-            /** Benutzt vor gemocht vor neu - dieselbe Rangfolge wie "Most used". */
-            val BEST: Comparator<ListedClip> =
-                compareBy<ListedClip> { it.takes }.thenBy { it.likes }.thenBy { it.createdAt }.thenBy { it.id }
-        }
-    }
-
-    private class Index(val source: List<ListedClip>, val motions: Map<String, Motion>)
+    private class Index(val source: List<ListedClip>, val placed: List<Placed>)
 
     @Volatile private var index: Index? = null
 
-    private fun id(kind: String, key: String) = "$kind/$key"
-
+    /**
+     * Jeder gelistete Clip, der nicht in einem Pack liegt, mit seinem Regal.
+     *
+     * Ein Clip ohne Artwort ("stop" allein) kaeme unter "More". Er schliesst
+     * sich aber dem Regal an, in dem die anderen Clips mit seinem
+     * Bewegungswort stehen - wenn es GENAU eines ist. Bei zweien raet niemand.
+     */
     private fun index(): Index {
         val source = overview.listed()
         index?.let { if (it.source === source) return it }
 
-        class Placed(val clip: ListedClip, val kind: String, val key: String, val tag: String?)
+        class Kinded(val clip: ListedClip, val kind: String, val key: String?)
 
-        val placed = source.map { clip ->
-            val tag = MotionKinds.motionTag(clip.tags)
-            //  Ohne Bewegungswort faltet nichts: der Clip ist sein eigener Stapel.
-            Placed(clip, MotionKinds.kindOf(clip.tags), tag?.let(MotionKinds::keyOf) ?: "clip-${clip.id}", tag)
+        val kinded = source.map { clip ->
+            Kinded(clip, MotionKinds.kindOf(clip.tags), MotionKinds.motionTag(clip.tags)?.let(MotionKinds::keyOf))
         }
 
-        //  Wer keine Art nennt, schliesst sich an - aber nur, wenn es GENAU
-        //  einen Stapel mit seinem Schluessel gibt. Bei zweien raet niemand.
-        val kindsOfKey = placed.filter { it.kind != MotionKinds.OTHER }
-            .groupBy({ it.key }, { it.kind }).mapValues { it.value.toSet() }
+        val kindsOfKey = kinded.filter { it.kind != MotionKinds.OTHER && it.key != null }
+            .groupBy({ it.key!! }, { it.kind }).mapValues { it.value.toSet() }
 
-        val grouped = LinkedHashMap<String, MutableList<Placed>>()
-        for (entry in placed) {
-            val kind = if (entry.kind == MotionKinds.OTHER)
+        val placed = kinded.filter { !it.clip.packed }.map { entry ->
+            val kind = if (entry.kind == MotionKinds.OTHER && entry.key != null)
                 kindsOfKey[entry.key]?.singleOrNull() ?: MotionKinds.OTHER
             else entry.kind
-            grouped.getOrPut(id(kind, entry.key)) { ArrayList() } += Placed(entry.clip, kind, entry.key, entry.tag)
+            Placed(entry.clip, kind)
         }
 
-        val motions = grouped.mapValues { (_, members) ->
-            //  Der Name ist die haeufigste Schreibweise, bei Gleichstand die
-            //  erste im Alphabet - sonst wechselt er mit jedem Neuladen.
-            val spelling = members.mapNotNull { it.tag }.groupingBy { it }.eachCount().entries
-                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                .firstOrNull()?.key
-            Motion(members.first().kind, members.first().key, spelling, members.map { it.clip })
-        }
-
-        return Index(source, motions).also { index = it }
+        return Index(source, placed).also { index = it }
     }
 
     // ── Plaetze ──────────────────────────────────────────────────────────
@@ -254,10 +177,9 @@ class MotionWall(
         val tie: String
     }
 
-    private class MotionRow(val motion: Motion) : Row {
-        override val kind get() = motion.kind
-        override val key = WallKey(motion.face!!.takes, motion.face.likes, motion.newest!!)
-        override val tie = "m:" + motion.face!!.id
+    private class ClipRow(val clip: ListedClip, override val kind: String) : Row {
+        override val key = WallKey(clip.takes, clip.likes, clip.createdAt)
+        override val tie = "c:" + clip.id
     }
 
     private class PackRow(val pack: PackSummary, override val kind: String) : Row {
@@ -267,10 +189,10 @@ class MotionWall(
 
     private fun rows(principal: PortalPrincipal?, sort: String?, kind: String? = null): List<Row> {
         val order = wallOrder(sort)
-        val motions = index().motions.values.filter { it.face != null }.map { MotionRow(it) }
+        val clips = index().placed.map { ClipRow(it.clip, it.kind) }
         //  Das Regal eines Packs: die Art seiner haeufigsten Schlagworte.
         val packRows = packs.matching(null, null, null, principal).map { PackRow(it, MotionKinds.kindOf(it.tags)) }
-        return (motions + packRows)
+        return (clips + packRows)
             .filter { kind == null || it.kind == kind }
             .sortedWith(Comparator<Row> { a, b -> order.compare(a.key, b.key) }.thenBy { it.tie })
     }
@@ -285,31 +207,24 @@ class MotionWall(
     }
 
     private fun entries(rows: List<Row>, principal: PortalPrincipal?): List<Pair<Row, CatalogEntry>> {
-        val covers = cards(rows.filterIsInstance<MotionRow>().map { it.motion.face!!.id }, principal)
+        val cards = cards(rows.filterIsInstance<ClipRow>().map { it.clip.id }, principal)
         return rows.mapNotNull { row ->
             when (row) {
                 is PackRow -> row to CatalogEntry("pack", pack = row.pack)
-                is MotionRow -> {
-                    val motion = row.motion
-                    val cover = covers[motion.face!!.id] ?: return@mapNotNull null
-                    //  Eine einzelne Fassung ist ein Clip, kein Stapel.
-                    row to if (motion.members.size == 1) CatalogEntry("clip", clip = cover)
-                    else CatalogEntry("motion", motion = MotionSummary(motion.kind, motion.key, motion.title,
-                        motion.members.size, motion.creators, cover, motion.newest!!))
-                }
+                is ClipRow -> cards[row.clip.id]?.let { row to CatalogEntry("clip", clip = it) }
             }
         }
     }
 
     // ── Ansichten ────────────────────────────────────────────────────────
 
-    /** Die gefaltete Wand, seitenweise - alles oder eine Art. */
+    /** Ein Regal aufgeschlagen, seitenweise. */
     @Transactional(readOnly = true)
-    fun folded(kind: String?, sort: String?, page: Int, size: Int, principal: PortalPrincipal?): CatalogPage {
-        val all = rows(principal, sort, kind?.let { MotionKinds.kind(it)?.id ?: "-" })
+    fun shelf(kind: String, sort: String?, page: Int, size: Int, principal: PortalPrincipal?): CatalogPage {
+        val all = rows(principal, sort, MotionKinds.kind(kind)?.id ?: "-")
         val slice = all.drop(page * size).take(size)
         return CatalogPage(entries(slice, principal).map { it.second }, page, size, all.size.toLong(),
-            all.count { it is MotionRow }.toLong(), all.count { it is PackRow }.toLong())
+            all.count { it is ClipRow }.toLong(), all.count { it is PackRow }.toLong())
     }
 
     /** Die Startseite: je Art ein Regal mit seinen ersten Karten. Leere Arten fehlen. */
@@ -327,53 +242,14 @@ class MotionWall(
         })
     }
 
-    /** Eine Bewegung, oder null. Ohne Art: der groesste Stapel mit diesem Schluessel. */
-    fun find(kind: String?, key: String?): Motion? {
-        val wanted = key?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        val motions = index().motions
-        MotionKinds.kind(kind)?.let { return motions[id(it.id, wanted)] }
-        return motions.values.filter { it.key == wanted }.maxByOrNull { it.members.size }
-    }
-
-    /** Alle Fassungen einer Bewegung, einzeln - auch die aus Packs. */
-    @Transactional(readOnly = true)
-    fun members(kind: String?, key: String?, sort: String?, page: Int, size: Int,
-                principal: PortalPrincipal?): CatalogPage {
-        val motion = find(kind, key) ?: return CatalogPage(emptyList(), page, size, 0, 0, 0)
-        val order = wallOrder(sort)
-        val sorted = motion.members.sortedWith(
-            Comparator<ListedClip> { a, b ->
-                order.compare(WallKey(a.takes, a.likes, a.createdAt), WallKey(b.takes, b.likes, b.createdAt))
-            }.thenBy { it.id })
-        val slice = sorted.drop(page * size).take(size)
-        val cards = cards(slice.map { it.id }, principal)
-        return CatalogPage(slice.mapNotNull { clip -> cards[clip.id]?.let { CatalogEntry("clip", clip = it) } },
-            page, size, sorted.size.toLong(), sorted.size.toLong(), 0)
-    }
-
-    /** Wohin ein Clip mit diesen Schlagworten kaeme. */
-    @Transactional(readOnly = true)
-    fun hint(tags: List<String>): MotionHint {
-        var kind = MotionKinds.kindOf(tags)
-        val tag = MotionKinds.motionTag(tags)
-            ?: return MotionHint(kind, MotionKinds.title(kind), null, null, null, 0)
-        val key = MotionKinds.keyOf(tag)
-
-        val motions = index().motions
-        if (kind == MotionKinds.OTHER) {
-            //  Dieselbe Anschlussregel wie beim Falten.
-            motions.values.filter { it.key == key && it.kind != MotionKinds.OTHER }
-                .singleOrNull()?.let { kind = it.kind }
-        }
-        val existing = motions[id(kind, key)]
-        return MotionHint(kind, MotionKinds.title(kind), key, tag,
-            existing?.title?.takeIf { it.isNotEmpty() } ?: MotionKinds.label(tag), existing?.members?.size ?: 0)
-    }
+    //  HIER STANDEN find, members und hint: der aufgeschlagene Stapel
+    //  (`?motion=`) und die Auskunft fuers Schlagwortfeld, in welchen Stapel
+    //  ein Clip kaeme (`/api/v1/catalog/motion`). Mit den Stapeln raus.
 }
 
 /**
- * Die Regale der Startseite und die Auskunft fuers Schlagwortfeld. Die
- * gefaltete Wand selbst kommt ueber `/api/v1/catalog` ([CatalogWallController]).
+ * Die Regale der Startseite. Die Wand selbst kommt ueber `/api/v1/catalog`
+ * ([CatalogWallController]).
  */
 @RestController
 @RequestMapping("/api/v1/catalog")
@@ -384,9 +260,4 @@ class MotionWallController(private val wall: MotionWall) {
         @RequestParam(required = false, defaultValue = "new") sort: String,
         authentication: Authentication?,
     ) = wall.shelves(sort, authentication.portalPrincipal())
-
-    /** `tags` in der Reihenfolge des Felds, durch Kommas getrennt. */
-    @GetMapping("/motion")
-    fun hint(@RequestParam(required = false) tags: String?) =
-        wall.hint(tags.orEmpty().split(',').mapNotNull { TagText.normalize(it) }.take(AwclipSchema.MAX_TAGS))
 }

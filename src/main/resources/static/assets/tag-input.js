@@ -12,12 +12,9 @@
 // Workbench (AWCommunityTagField.Normalize). Aendert sich eine, aendern sich
 // alle drei.
 //
-// EINES DER SCHLAGWORTE NENNT DIE BEWEGUNG (seit 2026-12-07). Die Wand legt
-// Clips mit derselben Bewegung als einen Stapel aufeinander (MotionWall.kt),
-// und welches Schlagwort das entscheidet, soll niemand raten: sein Chip ist
-// hervorgehoben, und unter dem Feld steht, wohin der Clip kommt - in einen
-// Stapel, den es gibt, oder in einen neuen. Es ist das ERSTE, das eine
-// Bewegung nennt; ein Klick auf einen anderen Chip stellt ihn nach vorn.
+// HIER STAND, WELCHES SCHLAGWORT DIE BEWEGUNG NENNT (2026-12-07): sein Chip
+// hervorgehoben, darunter "Joins the stack ...", ein Klick stellte einen Chip
+// nach vorn. Die Stapel der Wand sind am selben Tag wieder raus.
 //
 // Bedienung wie bei Stack Overflow oder DeviantArt: Enter, Komma und
 // Leerzeichen machen aus dem Getippten einen Chip; ein Schlagwort aus
@@ -85,10 +82,9 @@ const AWTags = (() => {
     const room = el("span", { class: "tag-room" });
     const hintText = el("span", {}, "");
     const hint = el("div", { class: "tag-hint", id: id + "-hint" }, hintText, room);
-    const placeLine = el("div", { class: "tag-place", hidden: true });
     const suggestRow = el("div", { class: "tag-suggest", hidden: true });
     const live = el("span", { class: "visually-hidden", "aria-live": "polite" });
-    const root = el("div", { class: "tag-field" }, el("div", { class: "tag-anchor" }, box, menu), hint, placeLine, suggestRow, live);
+    const root = el("div", { class: "tag-field" }, el("div", { class: "tag-anchor" }, box, menu), hint, suggestRow, live);
 
     //  Die Liste gehoert in die oberste Ebene: der Bearbeiten-Dialog ist ein
     //  modales <dialog> und schnitte eine absolut gesetzte Liste an seinem
@@ -111,21 +107,11 @@ const AWTags = (() => {
     let suggestSeq = 0;
     let suggestTimer = 0;
 
-    //  Welches Schlagwort die Bewegung nennt - sagt der Server (placeClip).
-    let lead = null;
-    let placeSeq = 0;
-    let placeTimer = 0;
-
     // ── Chips ───────────────────────────────────────────────────────────
 
     function renderChips() {
-      chips.replaceChildren(...chosen.map((tag, i) => el("li", { class: "tag-chip" + (tag === lead ? " lead" : "") },
-        el("span", {
-          class: "tag-chip-name",
-          title: tag === lead ? "Names the motion" : i > 0 ? "Put first" : null,
-          onpointerdown: (event) => event.preventDefault(),
-          onclick: () => promote(i),
-        }, tag),
+      chips.replaceChildren(...chosen.map((tag, i) => el("li", { class: "tag-chip" },
+        el("span", { class: "tag-chip-name" }, tag),
         el("button", {
           type: "button", class: "tag-chip-remove", "aria-label": "Remove tag " + tag,
           onpointerdown: (event) => event.preventDefault(),
@@ -204,59 +190,10 @@ const AWTags = (() => {
       say("Removed " + tag);
     }
 
-    /** Ein Chip nach vorn: das erste Schlagwort, das eine Bewegung nennt, entscheidet. */
-    function promote(index) {
-      if (index <= 0) return;
-      const [tag] = chosen.splice(index, 1);
-      chosen.unshift(tag);
-      renderChips();
-      changed();
-    }
-
     function changed() {
       renderSuggestions();
       scheduleSuggestions();
-      schedulePlace();
       onChange(chosen.slice());
-    }
-
-    // ── Wohin der Clip kommt ────────────────────────────────────────────
-
-    function schedulePlace(delay = 250) {
-      clearTimeout(placeTimer);
-      placeTimer = setTimeout(placeClip, delay);
-    }
-
-    async function placeClip() {
-      const seq = ++placeSeq;
-      let found = null;
-      if (chosen.length) {
-        try {
-          found = await api("GET", "/api/v1/catalog/motion?tags=" + encodeURIComponent(chosen.join(",")));
-        } catch {
-          found = null;  // Zugabe - ohne sie funktioniert das Feld.
-        }
-        if (seq !== placeSeq) return;
-      }
-
-      const before = lead;
-      lead = found ? found.tag : null;
-      if (lead !== before) renderChips();
-
-      placeLine.hidden = !found;
-      if (!found) return;
-
-      if (!found.key) {
-        placeLine.textContent = "Name the motion in a tag, like walk or wave. Clips that share it stack on the wall.";
-        return;
-      }
-      //  "More" ist kein Ort, den man nennt.
-      const where = "“" + found.title + "”" + (found.kind === "other" ? "" : " in " + found.kindTitle);
-      //  Beim Bearbeiten zaehlt der Clip selbst schon mit - "joins" waere falsch.
-      const editing = Boolean((context() || {}).slug);
-      placeLine.textContent = editing ? "On the wall under " + where
-        : found.clips > 0 ? "Joins the stack " + where + " (" + plural(found.clips) + ")"
-        : "Starts a new stack, " + where;
     }
 
     /** Was im Feld steht, wird ein Chip - beim Tippen eines Trenners, bei Enter, beim Verlassen. */
@@ -508,7 +445,6 @@ const AWTags = (() => {
 
     renderChips();
     scheduleSuggestions(0);
-    schedulePlace(0);
 
     return {
       element: root,

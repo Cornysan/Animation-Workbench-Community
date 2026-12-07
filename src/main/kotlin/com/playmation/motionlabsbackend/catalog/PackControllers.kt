@@ -41,14 +41,12 @@ class CatalogWallController(
         @RequestParam(required = false, defaultValue = "new") sort: String,
         @RequestParam(required = false, defaultValue = "0") page: Int,
         @RequestParam(required = false, defaultValue = "24") size: Int,
-        /** Die gefaltete Wand ([MotionWall]): eine Art, eine Bewegung, oder `fold=motion` fuer alles. */
+        /** Ein Regal aufgeschlagen ([MotionWall]). */
         @RequestParam(required = false) kind: String?,
-        @RequestParam(required = false) motion: String?,
-        @RequestParam(required = false) fold: String?,
         authentication: Authentication?,
     ) = wall.page(q, tag, sort, page, size, authentication.portalPrincipal(), author,
         owner?.takeIf { it.isNotBlank() }?.let { profiles.require(it).id },
-        kind = kind, motion = motion, fold = fold == "motion")
+        kind = kind)
 }
 
 /**

@@ -7,18 +7,19 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Ein Platz auf der Wand: ein Clip, ein Pack ODER - nur auf der gefalteten
- * Wand ([MotionWall]) - ein Stapel aus Fassungen einer Bewegung. `kind` sagt
- * welches.
+ * Ein Platz auf der Wand: ein Clip ODER ein Pack, `kind` sagt welches.
+ *
+ * Vom 2026-12-07 an gab es fuer einen Tag einen dritten, `motion`: einen
+ * Stapel aus Fassungen derselben Bewegung ([MotionWall]). Wieder raus - eine
+ * Verschachtelung zu viel neben den Packs.
  */
 data class CatalogEntry(
     val kind: String,
     val clip: PackageSummary? = null,
     val pack: PackSummary? = null,
-    val motion: MotionSummary? = null,
 )
 
-/** Wonach die Wand sortiert - fuer Clip, Pack und Stapel dieselben drei Zahlen. */
+/** Wonach die Wand sortiert - fuer Clip und Pack dieselben drei Zahlen. */
 internal data class WallKey(val takes: Long, val likes: Long, val createdAt: Instant)
 
 /** Dieselbe Reihenfolge wie [CatalogService.findClips], absteigend. */
@@ -78,29 +79,23 @@ class CatalogWall(
     }
 
     /**
-     * @param kind eine Art ([MotionKinds]) - ihre Wand, nach Bewegung gefaltet.
-     * @param motion eine Bewegung: alle ihre Fassungen, einzeln.
-     * @param fold die ganze Wand nach Bewegung gefaltet.
+     * @param kind eine Art ([MotionKinds]) - ihr Regal, aufgeschlagen.
      *
-     * Die drei gelten nur ohne Suche und ohne Person: wer sucht, will Clips
-     * einzeln finden, und ein Profil zeigt, was jemand geteilt hat - nicht,
-     * worunter es auf der Wand liegt. Ohne sie bleibt die Antwort, wie sie
-     * war; die Workbench liest diese Adresse und kennt keinen Stapel.
+     * Gilt nur ohne Suche und ohne Person: wer sucht, will Clips finden, wo
+     * immer sie stehen, und ein Profil zeigt, was jemand geteilt hat - nicht,
+     * in welchem Regal es steht. Ohne `kind` bleibt die Antwort, wie sie war.
      */
     @Transactional(readOnly = true)
     fun page(q: String?, tag: String?, sort: String?, page: Int, size: Int,
              principal: PortalPrincipal? = null, author: String? = null, ownerId: UUID? = null,
-             kind: String? = null, motion: String? = null, fold: Boolean = false): CatalogPage {
+             kind: String? = null): CatalogPage {
         val pageSize = size.coerceIn(1, 50)
         val pageIndex = page.coerceAtLeast(0)
         val window = ((pageIndex + 1) * pageSize).coerceAtMost(MAX_WINDOW)
         val searching = !q.isNullOrBlank() || !tag.isNullOrBlank()
 
-        if (!searching && author.isNullOrBlank() && ownerId == null) {
-            val kindId = kind?.takeIf { it.isNotBlank() }
-            if (!motion.isNullOrBlank()) return motions.members(kindId, motion, sort, pageIndex, pageSize, principal)
-            if (fold || kindId != null) return motions.folded(kindId, sort, pageIndex, pageSize, principal)
-        }
+        if (!searching && author.isNullOrBlank() && ownerId == null && !kind.isNullOrBlank())
+            return motions.shelf(kind, sort, pageIndex, pageSize, principal)
 
         val authorIds = catalog.authorIds(author)
         val clips = catalog.findClips(q, tag, sort, 0, window, authorIds, ownerId, unpackedOnly = !searching)

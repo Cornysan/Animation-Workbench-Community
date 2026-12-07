@@ -105,9 +105,8 @@ class SeoPagesTest {
 
     @Test
     fun `the start page lists clips without javascript and names the site`() {
-        //  Ein Wort, das nur dieser Clip traegt: mit `walk` laege er seit
-        //  2026-12-07 im Stapel "Walk" der anderen Tests, und die Startseite
-        //  nennte den Stapel statt des Clips (MotionWallFlowTest).
+        //  Ein Wort, das nur dieser Clip traegt - die Testklassen teilen eine
+        //  Datenbank, und kein anderer Test soll an diesem Clip haengen.
         val slug = upload(login("lister" + unique()), "Listed Walk", "stride" + letters() + "x")
         val page = html("/")
 
@@ -137,23 +136,28 @@ class SeoPagesTest {
     }
 
     /**
-     * Die Startseite verlinkt seit 2026-12-07 Stapel statt jeden Clip einzeln.
-     * Ein aufgeschlagener Stapel nimmt sich deshalb nicht aus dem Index,
-     * sondern nennt seine Schlagwortseite als die eigentliche Adresse.
+     * Ein aufgeschlagenes Regal ist eine Ansicht der Wand wie eine Suche:
+     * nicht im Index, aber verfolgt - seine Clips stehen als Links im HTML.
+     *
+     * Am 2026-12-07 gab es darunter fuer einen Tag den aufgeschlagenen Stapel
+     * (`?motion=`), der seine Schlagwortseite als kanonische Adresse nannte.
+     * Ohne Stapel ist `motion` ein Teil der Adresse ohne Wirkung.
      */
     @Test
-    fun `an opened stack points to its tag page, a shelf is not indexed`() {
+    fun `a shelf is not indexed, its clips are linked`() {
         val tag = "vault" + letters() + "x"
         val token = login("vaulter" + unique())
-        upload(token, "Vault One", tag)
-        upload(token, "Vault Two", tag)
+        //  Ein Wort ohne Art: beide stehen unter "More", die juengsten zuerst.
+        val one = upload(token, "Vault One", tag)
+        val two = upload(token, "Vault Two", tag)
 
-        val page = html("/?motion=$tag")
-        assertTrue("""<link rel="canonical" href="https://portal.test/?tag=$tag">""" in page, "the stack names its tag page")
-        assertFalse("noindex" in page)
-        assertTrue("Vault One" in page && "Vault Two" in page, "its versions stand in the HTML")
+        val shelf = html("/?kind=other")
+        assertTrue("""content="noindex, follow"""" in shelf, "a shelf stays out, its clips do not")
+        assertTrue("""href="/clip/$one"""" in shelf && """href="/clip/$two"""" in shelf, "each clip is linked on its own")
 
-        assertTrue("""content="noindex, follow"""" in html("/?kind=locomotion"), "a shelf stays out, its clips do not")
+        val old = html("/?kind=other&motion=$tag")
+        assertTrue("""content="noindex, follow"""" in old, "an old link to a stack is its shelf")
+        assertFalse("""?tag=$tag">""" in old, "and no longer names a tag page as its address")
     }
 
     @Test

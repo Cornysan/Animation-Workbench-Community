@@ -39,14 +39,12 @@
 
   <!-- Die Schlagworte, die es hier wirklich gibt - gefuellt aus /api/v1/overview. -->
   <div class="tag-bar" id="tag-bar" hidden></div>
-  <!-- Die Namen von Regal und Stapel, wenn einer aufgeschlagen ist - browse.js
-       liest sie fuer den Weg zurueck. -->
-  <div class="filter-state" id="state" th:attr="data-kind=${kindTitle},data-motion=${motionTitle}"></div>
+  <div class="filter-state" id="state"></div>
 
   <!--
     OHNE EINGRENZUNG: REGALE, eines je Art von Bewegung (seit 2026-12-07),
-    und darin eine Karte je Bewegung. Wie die Wand darunter stehen sie schon
-    im HTML; browse.js ersetzt sie durch die lebenden Karten.
+    und darin jeder Clip und jeder Pack. Wie die Wand darunter stehen sie
+    schon im HTML; browse.js ersetzt sie durch die lebenden Karten.
   -->
   <div id="shelves" class="shelves">
     <section class="shelf" th:each="s : ${shelves}">
